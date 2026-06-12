@@ -1,0 +1,137 @@
+﻿id,name,skill_type,prompt_template,parameters,is_active,create_at,category,description,execute_code
+1,墨戌羊,text,111,111,1,2026-06-04 13:17:17,tool,,
+2,余首杭,text,222,1111,1,2026-06-04 14:55:42,tool,,
+3,网页内容提取器,function_call,,"{""type"": ""object"", ""properties"": {""url"": {""type"": ""string"", ""description"": ""目标网页的完整URL地址，必须以http://或https://开头""}, ""timeout"": {""type"": ""number"", ""description"": ""请求超时时间（秒），默认10秒，最大不超过30秒""}, ""max_length"": {""type"": ""number"", ""description"": ""返回文本的最大长度（字符数），默认5000字符，0表示不限制""}}, ""required"": [""url""]}",1,2026-06-05 02:26:35,tool,该技能能够抓取指定URL的网页内容，并提取其中的文字信息。适用于需要快速获取网页正文内容的场景，如信息收集、内容分析、数据挖掘等。技能会自动处理常见的HTML标签，过滤无关元素，返回清晰可读的文本内容。注意：仅用于合法合规的公开网页访问，不支持需要登录或JavaScript动态加载的复杂页面。,"# 在沙箱中执行的Python代码
+def execute(params):
+    import requests
+    from bs4 import BeautifulSoup
+    import re
+    
+    # params 是传入的参数字典
+    url = params.get('url')
+    timeout = params.get('timeout', 10)
+    max_length = params.get('max_length', 5000)
+    
+    result = {""success"": False, ""content"": """", ""error"": """"}
+    
+    try:
+        # 验证URL格式
+        if not url.startswith(('http://', 'https://')):
+            result[""error""] = ""URL必须以http://或https://开头""
+            return result
+        
+        # 发送HTTP请求
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+        }
+        
+        response = requests.get(url, headers=headers, timeout=timeout)
+        response.raise_for_status()
+        
+        # 检测编码
+        if response.encoding is None:
+            response.encoding = 'utf-8'
+        
+        # 解析HTML内容
+        soup = BeautifulSoup(response.content, 'html.parser')
+        
+        # 移除脚本、样式等无关标签
+        for tag in soup(['script', 'style', 'noscript', 'iframe', 'svg', 'math']):
+            tag.decompose()
+        
+        # 获取正文文本
+        text = soup.get_text()
+        
+        # 清理多余空白字符
+        text = re.sub(r'\s+', ' ', text).strip()
+        
+        # 限制文本长度
+        if max_length > 0 and len(text) > max_length:
+            text = text[:max_length] + '...（内容已截断）'
+        
+        result[""success""] = True
+        result[""content""] = text
+        result[""url""] = url
+        result[""length""] = len(text)
+        
+    except requests.exceptions.Timeout:
+        result[""error""] = f""请求超时（{timeout}秒）""
+    except requests.exceptions.RequestException as e:
+        result[""error""] = f""网络请求失败：{str(e)}""
+    except Exception as e:
+        result[""error""] = f""处理失败：{str(e)}""
+    
+    return result"
+4,城市三日天气查询,function_call,,"{""type"": ""object"", ""properties"": {""city"": {""type"": ""string"", ""description"": ""需要查询天气的城市名称，例如：北京市、上海市""}, ""ip"": {""type"": ""string"", ""description"": ""可选参数，用户的IP地址，用于辅助定位""}, ""type"": {""type"": ""string"", ""description"": ""可选参数，返回数据格式，默认为JSON，可选text"", ""enum"": [""JSON"", ""text""]}}, ""required"": [""city""]}",1,2026-06-05 03:28:11,,该技能通过调用第三方天气API，查询指定城市未来三天的详细天气信息，包括温度、湿度、风力、降水概率、日出日落时间等气象数据，并提供生活提示。适用于天气查询、出行规划、生活服务等场景，帮助用户获取准确的气象信息以便做出相应安排。,"# 在沙箱中执行的Python代码
+def execute(params):
+    import requests
+    import json
+    
+    # 从params获取参数
+    city = params.get('city')
+    ip = params.get('ip', '')
+    return_type = params.get('type', 'JSON')
+    
+    # 构建请求URL
+    base_url = 'https://api.52vmy.cn/api/query/tian'
+    query_params = {'city': city}
+    
+    if ip:
+        query_params['ip'] = ip
+    if return_type:
+        query_params['type'] = return_type.lower()
+    
+    try:
+        # 发送GET请求
+        response = requests.get(base_url, params=query_params, timeout=10)
+        response.raise_for_status()
+        
+        # 根据返回类型处理响应
+        if return_type == 'text':
+            result = {'raw_text': response.text}
+        else:
+            weather_data = response.json()
+            
+            # 整理返回结果
+            result = {
+                'weather': weather_data.get('weather', ''),
+                'degree': weather_data.get('degree', ''),
+                'max_degree': weather_data.get('max_degree', ''),
+                'min_degree': weather_data.get('min_degree', ''),
+                'wind_direction': weather_data.get('windn', ''),
+                'wind_power': weather_data.get('windr', ''),
+                'humidity': weather_data.get('humidity', ''),
+                'precipitation': weather_data.get('precipitation', ''),
+                'pressure': weather_data.get('pressure', ''),
+                'sunrise': weather_data.get('sunup', ''),
+                'sunset': weather_data.get('sunset', ''),
+                'tips': weather_data.get('tips', '')
+            }
+        
+        return result
+        
+    except requests.exceptions.RequestException as e:
+        return {'error': f'网络请求失败: {str(e)}'}
+    except json.JSONDecodeError as e:
+        return {'error': f'数据解析失败: {str(e)}', 'raw_response': response.text}
+    except Exception as e:
+        return {'error': f'未知错误: {str(e)}'}"
+5,百科词条查询,function_call,,"{""type"": ""object"", ""properties"": {""msg"": {""type"": ""string"", ""description"": ""查询的关键词""}, ""type"": {""type"": ""string"", ""description"": ""返回格式，默认JSON，可选text""}}, ""required"": [""msg""]}",1,2026-06-05 03:39:37,tool,该技能用于通过关键词查询百科词条信息，获取相关的百科内容。适用于用户需要了解某个名词、人物、事件等百科知识的场景。只需输入查询关键词，即可返回对应的百科详情或提示无相关数据。,"import urllib.request
+import urllib.parse
+import json
+
+def execute(params):
+    msg = params.get('msg', '')
+    ret_type = params.get('type', 'JSON')
+    
+    base_url = 'https://api.52vmy.cn/api/query/baike'
+    query_params = urllib.parse.urlencode({'msg': msg, 'type': ret_type})
+    url = f'{base_url}?{query_params}'
+    
+    try:
+        with urllib.request.urlopen(url) as response:
+            res_data = response.read().decode('utf-8')
+            result = json.loads(res_data)
+            return result
+    except Exception as e:
+        return {'error': str(e)}"

@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+
+{% block title %}排班管理{% end %}
+
+{% block toolbar %}
+<button class="btn btn-sm btn-primary" onclick="openAddModal()">
+    <i class="fas fa-plus"></i> 添加排班
+</button>
+{% end %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <div class="row">
+            <div class="col-md-4">
+                <select class="form-select" id="doctorFilter" onchange="loadSchedules()"{% if is_doctor %} disabled{% end %}>
+                    {% if not is_doctor %}
+                    <option value="">全部医生</option>
+                    {% end %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <input type="date" class="form-control" id="dateFilter" onchange="loadSchedules()">
+            </div>
+        </div>
+    </div>
+    <div class="card-body">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>医生</th>
+                    <th>日期</th>
+                    <th>时段</th>
+                    <th>时间</th>
+                    <th>号源</th>
+                    <th>状态</th>
+                    <th>诊室</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="scheduleTable">
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="scheduleModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalTitle">添加排班</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="scheduleForm">
+                    <input type="hidden" id="scheduleId">
+                    <div class="mb-3">
+                        <label class="form-label">医生</label>
+                        <select class="form-select" id="doctor_id" required>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">日期</label>
+                        <input type="date" class="form-control" id="work_date" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">时段</label>
+                        <select class="form-select" id="session_type">
+                            <option value="morning">上午</option>
+                            <option value="afternoon">下午</option>
+                            <option value="evening">夜诊</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">开始时间</label>
+                        <input type="time" class="form-control" id="start_time" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">结束时间</label>
+                        <input type="time" class="form-control" id="end_time" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">号源数量</label>
+                        <input type="number" class="form-control" id="max_num" value="20">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">诊室号</label>
+                        <input type="text" class="form-control" id="room_number">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="saveSchedule()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% end %}
+
+{% block scripts %}
+<script>
+var scheduleModal = null;
+var isDoctor = {% if is_doctor %}true{% else %}false{% end %};
+
+document.addEventListener('DOMContentLoaded', function() {
+    scheduleModal = new bootstrap.Modal(document.getElementById('scheduleModal'));
+    loadDoctors();
+});
+
+function loadSchedules() {
+    var doctorId = document.getElementById('doctorFilter').value;
+    var date = document.getElementById('dateFilter').value;
+    var url = '/api/schedules';
+    if (doctorId) url += '?doctor_id=' + doctorId;
+    if (date) url += (doctorId ? '&' : '?') + 'date=' + date;
+    fetch(url).then(function(res) { return res.json(); }).then(function(data) {
+        var html = '';
+        data.data.forEach(function(schedule) {
+            html += '<tr>' +
+                '<td>' + schedule.id + '</td>' +
+                '<td>' + (schedule.doctor_name || '-') + '</td>' +
+                '<td>' + schedule.work_date + '</td>' +
+                '<td>' + schedule.session_text + '</td>' +
+                '<td>' + schedule.start_time + '-' + schedule.end_time + '</td>' +
+                '<td>' + schedule.current_num + '/' + schedule.max_num + '</td>' +
+                '<td>' + getStatusBadge(schedule) + '</td>' +
+                '<td>' + (schedule.room_number || '-') + '</td>' +
+                '<td>' +
+                    '<button class="btn btn-sm btn-primary me-1" onclick="openEditModal(' + schedule.id + ')">编辑</button>' +
+                    (schedule.status === 'available' ?
+                        '<button class="btn btn-sm btn-warning me-1" onclick="suspendSchedule(' + schedule.id + ')">停诊</button>' :
+                        '<button class="btn btn-sm btn-success me-1" onclick="resumeSchedule(' + schedule.id + ')">恢复</button>') +
+                '</td>' +
+            '</tr>';
+        });
+        document.getElementById('scheduleTable').innerHTML = html;
+    });
+}
+
+function getStatusBadge(schedule) {
+    if (schedule.status === 'suspended') {
+        return '<span class="badge bg-secondary">停诊</span>';
+    }
+    if (schedule.current_num >= schedule.max_num) {
+        return '<span class="badge bg-danger">人满</span>';
+    }
+    var remaining = schedule.max_num - schedule.current_num;
+    if (remaining <= 3) {
+        return '<span class="badge bg-warning">紧张</span>';
+    }
+    return '<span class="badge bg-success">可预约</span>';
+}
+
+function loadDoctors() {
+    fetch('/api/doctors').then(function(res) { return res.json(); }).then(function(data) {
+        var filterHtml = isDoctor ? '' : '<option value="">全部医生</option>';
+        var modalHtml = isDoctor ? '' : '<option value="">请选择医生</option>';
+        data.data.list.forEach(function(doctor) {
+            var option = '<option value="' + doctor.id + '">' + doctor.name + ' - ' + doctor.title + '</option>';
+            filterHtml += option;
+            modalHtml += option;
+        });
+        document.getElementById('doctorFilter').innerHTML = filterHtml;
+        document.getElementById('doctor_id').innerHTML = modalHtml;
+        if (isDoctor && data.data.list.length > 0) {
+            document.getElementById('doctorFilter').value = data.data.list[0].id;
+            document.getElementById('doctor_id').value = data.data.list[0].id;
+        }
+        loadSchedules();
+    });
+}
+
+function openAddModal() {
+    document.getElementById('modalTitle').textContent = '添加排班';
+    document.getElementById('scheduleForm').reset();
+    document.getElementById('scheduleId').value = '';
+    loadDoctors();
+    scheduleModal.show();
+}
+
+function openEditModal(id) {
+    fetch('/api/schedules/' + id).then(function(res) { return res.json(); }).then(function(data) {
+        document.getElementById('modalTitle').textContent = '编辑排班';
+        document.getElementById('scheduleId').value = data.data.id;
+        document.getElementById('work_date').value = data.data.work_date;
+        document.getElementById('session_type').value = data.data.session_type;
+        document.getElementById('start_time').value = data.data.start_time;
+        document.getElementById('end_time').value = data.data.end_time;
+        document.getElementById('max_num').value = data.data.max_num;
+        document.getElementById('room_number').value = data.data.room_number || '';
+        loadDoctors();
+        setTimeout(function() {
+            document.getElementById('doctor_id').value = data.data.doctor_id;
+        }, 100);
+        scheduleModal.show();
+    });
+}
+
+function saveSchedule() {
+    var id = document.getElementById('scheduleId').value;
+    var data = {
+        doctor_id: document.getElementById('doctor_id').value,
+        work_date: document.getElementById('work_date').value,
+        session_type: document.getElementById('session_type').value,
+        start_time: document.getElementById('start_time').value,
+        end_time: document.getElementById('end_time').value,
+        max_num: document.getElementById('max_num').value,
+        room_number: document.getElementById('room_number').value
+    };
+    
+    var method = id ? 'PUT' : 'POST';
+    var url = id ? '/api/schedules/' + id : '/api/schedules';
+    
+    fetch(url, {
+        method: method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    }).then(function(res) { return res.json(); }).then(function(result) {
+        if (result.code === 0) {
+            scheduleModal.hide();
+            loadSchedules();
+        } else {
+            alert(result.message);
+        }
+    });
+}
+
+function suspendSchedule(id) {
+    if (confirm('确定要设置为停诊吗？')) {
+        fetch('/api/schedules/' + id, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'suspend' })
+        }).then(function(res) { return res.json(); }).then(function(result) {
+            if (result.code === 0) {
+                alert(result.message);
+                loadSchedules();
+            } else {
+                alert(result.message);
+            }
+        });
+    }
+}
+
+function resumeSchedule(id) {
+    fetch('/api/schedules/' + id, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'resume' })
+    }).then(function(res) { return res.json(); }).then(function(result) {
+        if (result.code === 0) {
+            alert(result.message);
+            loadSchedules();
+        } else {
+            alert(result.message);
+        }
+    });
+}
+</script>
+{% end %}

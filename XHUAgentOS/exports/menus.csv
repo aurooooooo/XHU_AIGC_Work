@@ -1,0 +1,23 @@
+﻿id,parent_id,name,url,icon,order_num,create_at
+1,0,系统管理,,layui-icon-set,1,2026-06-04 10:41:02
+2,1,用户管理,/user/list,layui-icon-user,1,2026-06-04 10:41:02
+3,1,角色管理,/role/list,layui-icon-group,2,2026-06-04 10:41:02
+4,1,功能管理,/menu/list,layui-icon-app,3,2026-06-04 10:41:02
+5,0,模型引擎,/model_engine/list,layui-icon-engine,5,2026-06-04 10:41:02
+6,0,瞭望管理,,layui-icon-find-fill,6,2026-06-04 10:41:02
+7,6,数据源管理,/spy_source/list,,1,2026-06-04 10:41:02
+8,6,瞭望采集,/spy,,2,2026-06-04 10:41:02
+9,0,数据仓库,/data_warehouse/list,layui-icon-table,7,2026-06-04 10:41:02
+10,0,权限管理,/permission/list,layui-icon-vercode,4,2026-06-04 11:47:13
+11,0,深度采集,/deep_collect/list,layui-icon-survey,8,2026-06-04 11:47:13
+12,1,接口管理,/api_config/list,layui-icon-link,3,2026-06-04 11:47:13
+13,0,数字员工,/digital_employee/list,layui-icon-user,10,2026-06-04 11:47:13
+14,1,技能管理,/skill/list,layui-icon-templeate-1,4,2026-06-04 11:47:13
+16,1,对话管理,/user_query/list,layui-icon-notice,5,2026-06-04 11:47:13
+17,1,用户文件管理,/user_file/list,layui-icon-file,6,2026-06-04 11:47:13
+18,0,数智大屏,/data_screen,layui-icon-chart-screen,15,2026-06-04 11:47:13
+19,0,系统设置,/system_config/list,layui-icon-set,16,2026-06-04 11:47:13
+20,0,问数主页,/user_dashboard,layui-icon-home,17,2026-06-04 11:47:13
+21,0,协作沟通,/collaboration/list,layui-icon-dialogue,9,2026-06-10 09:58:57
+22,0,智能舆情,/sentiment,layui-icon-chart,13,2026-06-10 09:19:21
+23,0,会话管理,/chat_session/list,layui-icon-conversation,12,2026-06-10 09:19:21

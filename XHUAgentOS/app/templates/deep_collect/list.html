@@ -1,0 +1,432 @@
+{% extends "../base.html" %}
+{% block style %}
+<style>
+    .deep-collect-container { display: flex; height: calc(100vh - 120px); gap: 0; overflow: hidden; }
+    .dc-left { width: 55%; display: flex; flex-direction: column; border-right: 1px solid var(--border-light); background: var(--surface); }
+    .dc-left .layui-tab { margin: 0; }
+    .dc-left .layui-tab-content { padding: 0; }
+    .dc-left .layui-tab-item { padding: 0; }
+    .dc-left .layui-card { margin: 0; border: none; box-shadow: none; }
+    .dc-left .layui-card-body { padding: 0; }
+    .dc-left .layui-table-view { margin: 0; }
+    .dc-search-bar { padding: var(--space-3) var(--space-4); background: var(--bg-subtle); border-bottom: 1px solid var(--border-light); display: flex; gap: var(--space-3); align-items: center; }
+    .dc-search-bar input { flex: 1; }
+    .dc-search-bar button { min-width: 100px; }
+    .dc-right { flex: 1; display: flex; flex-direction: column; background: var(--bg); overflow: hidden; }
+    .dc-right-header { padding: var(--space-3) var(--space-4); background: var(--surface); border-bottom: 1px solid var(--border-light); display: flex; justify-content: space-between; align-items: center; }
+    .dc-right-header h3 { margin: 0; font-size: var(--text-md); color: var(--ink-heavy); max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dc-right-body { flex: 1; overflow-y: auto; overflow-x: hidden; padding: var(--space-5); line-height: 1.9; font-size: var(--text-base); color: var(--ink); }
+    .dc-right-body img { max-width: 100%; height: auto; display: block; margin: var(--space-3) auto; border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+    .dc-right-body p { margin: 0 0 var(--space-3) 0; text-indent: 2em; }
+    .dc-right-body .article-meta { font-size: var(--text-sm); color: var(--ink-muted); margin-bottom: var(--space-4); padding-bottom: var(--space-3); border-bottom: 1px dashed var(--border); }
+    .dc-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--ink-faint); }
+    .dc-empty i { font-size: 80px; display: block; margin-bottom: var(--space-4); }
+    .dc-empty p { font-size: var(--text-sm); }
+    .stat-badge { display: inline-block; padding: 2px 8px; border-radius: var(--radius-full); font-size: var(--text-xs); }
+    .stat-success { background: var(--success-bg); color: var(--success); }
+    .stat-failed { background: var(--error-bg); color: var(--error); }
+    .stat-pending { background: var(--warning-bg); color: var(--warning); }
+    .dc-right-body .img-loading { text-align: center; padding: var(--space-5); color: var(--ink-muted); font-size: var(--text-sm); }
+    @media (max-width: 900px) {
+        .deep-collect-container { flex-direction: column; }
+        .dc-left { width: 100%; height: 50%; border-right: none; border-bottom: 1px solid var(--border-light); }
+        .dc-right { height: 50%; }
+    }
+</style>
+{% end %}
+
+{% block body %}
+<div class="deep-collect-container" id="app">
+    <!-- 左侧面板 -->
+    <div class="dc-left">
+        <div class="dc-search-bar">
+            <input type="text" id="searchKeyword" placeholder="搜索数据仓库中的标题或关键词..." class="layui-input" autocomplete="off">
+            <button class="layui-btn layui-btn-normal layui-btn-sm" id="btnSearch"><i class="layui-icon layui-icon-search"></i> 搜索</button>
+            <button class="layui-btn layui-btn-warm layui-btn-sm" id="btnBatchCrawl"><i class="fas fa-spider"></i> 批量采集</button>
+        </div>
+        <div class="layui-tab" lay-filter="leftTab">
+            <ul class="layui-tab-title">
+                <li lay-id="warehouse" class="layui-this">📦 数据仓库</li>
+                <li lay-id="results">📄 采集结果</li>
+                <li lay-id="tasks">⚙ 任务管理</li>
+            </ul>
+            <div class="layui-tab-content" style="height:calc(100vh - 210px); overflow:auto;">
+                <div class="layui-tab-item layui-show">
+                    <table id="warehouseTable" lay-filter="warehouseTable"></table>
+                </div>
+                <div class="layui-tab-item">
+                    <table id="resultTable" lay-filter="resultTable"></table>
+                </div>
+                <div class="layui-tab-item">
+                    <table id="taskTable" lay-filter="taskTable"></table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 右侧详情面板 -->
+    <div class="dc-right" id="detailPanel">
+        <div class="dc-empty" id="dcEmpty">
+            <i class="fas fa-newspaper"></i>
+            <p>← 点击左侧"深度采集"按钮查看全文</p>
+        </div>
+        <div class="dc-right-header" id="dcHeader" style="display:none;">
+            <h3 id="dcTitle">-</h3>
+            <span id="dcStatus"></span>
+        </div>
+        <div class="dc-right-body" id="dcBody" style="display:none;"></div>
+    </div>
+</div>
+
+<!-- ====== 工具栏模板 ====== -->
+<script type="text/html" id="warehouseToolbar">
+    <div class="layui-btn-container">
+        <button class="layui-btn layui-btn-sm layui-btn-normal" lay-event="crawlSelected">
+            <i class="fas fa-spider"></i> 深度采集选中
+        </button>
+    </div>
+</script>
+
+<script type="text/html" id="resultToolbar">
+    <div class="layui-btn-container">
+        <button class="layui-btn layui-btn-sm layui-btn-danger" lay-event="batchDelResult">
+            <i class="layui-icon layui-icon-delete"></i> 批量删除
+        </button>
+    </div>
+</script>
+
+<script type="text/html" id="taskToolbar">
+    <div class="layui-btn-container">
+        <button class="layui-btn layui-btn-sm layui-btn-normal" lay-event="addTask"><i class="layui-icon layui-icon-add-1"></i> 新增任务</button>
+        <button class="layui-btn layui-btn-sm layui-btn-danger" lay-event="batchDelTask"><i class="layui-icon layui-icon-delete"></i> 批量删除</button>
+    </div>
+</script>
+
+<!-- ====== 行工具栏 ====== -->
+<script type="text/html" id="warehouseBar">
+    <a class="layui-btn layui-btn-xs layui-btn-warm" lay-event="crawl"><i class="fas fa-spider"></i> 深度采集</a>
+</script>
+<script type="text/html" id="resultBar">
+    <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="view">查看</a>
+    <a class="layui-btn layui-btn-danger layui-btn-xs" lay-event="del">删除</a>
+</script>
+<script type="text/html" id="taskBar">
+    <a class="layui-btn layui-btn-xs layui-btn-warm" lay-event="edit">编辑</a>
+    <a class="layui-btn layui-btn-danger layui-btn-xs" lay-event="del">删除</a>
+</script>
+
+<!-- ====== 任务表单 ====== -->
+<script type="text/html" id="taskFormTpl">
+    <div class="admin-layer-content">
+        <form class="layui-form admin-form-container" lay-filter="taskForm">
+            <input type="hidden" name="id"><input type="hidden" name="action" id="formAction">
+            <input type="hidden" name="_xsrf" value="{{ handler.xsrf_token }}">
+            <div class="layui-form-item"><label class="layui-form-label">任务名称</label><div class="layui-input-block"><input type="text" name="name" required lay-verify="required" class="layui-input"></div></div>
+            <div class="layui-form-item"><label class="layui-form-label">目标URL</label><div class="layui-input-block"><input type="text" name="target_url" required lay-verify="required" class="layui-input"></div></div>
+            <div class="layui-form-item"><label class="layui-form-label">采集类型</label><div class="layui-input-block"><select name="collect_type"><option value="webpage">网页</option><option value="api">API</option><option value="rss">RSS</option></select></div></div>
+            <div class="layui-form-item"><label class="layui-form-label">Cron表达式</label><div class="layui-input-block"><input type="text" name="cron_expression" placeholder="留空为手动执行" class="layui-input"></div></div>
+            <div class="layui-form-item"><label class="layui-form-label">启用状态</label><div class="layui-input-block"><select name="is_active"><option value="1">启用</option><option value="0">停用</option></select></div></div>
+            <button class="layui-hide" lay-submit lay-filter="saveTask" id="realSaveBtn"></button>
+        </form>
+    </div>
+    <div class="admin-layer-footer">
+        <button class="layui-btn layui-btn-normal layui-btn-sm" onclick="document.getElementById('realSaveBtn').click()">确定</button>
+        <button class="layui-btn layui-btn-primary layui-btn-sm" onclick="layer.closeAll('page')">取消</button>
+    </div>
+</script>
+{% end %}
+
+{% block script %}
+<script>
+// 前端 URL 规范化：百度/头条相对路径 → 绝对 URL
+function normalizeUrl(url) {
+    if (!url) return '#';
+    if (url.indexOf('/link?') === 0 || url.indexOf('/sf?') === 0)
+        return 'https://www.baidu.com' + url;
+    if (url.indexOf('toutiao.com/search/jump') > -1) {
+        var m = url.match(/[?&]url=([^&]+)/);
+        if (m) return normalizeUrl(decodeURIComponent(m[1]));
+    }
+    return url;
+}
+layui.use(['table','form','layer','jquery','element'], function(){
+    var table = layui.table, form = layui.form, layer = layui.layer, $ = layui.jquery, element = layui.element;
+    var xsrf = '{{ handler.xsrf_token }}';
+
+    // ========== 数据仓库表格 ==========
+    var warehouseTableIns = table.render({
+        elem: '#warehouseTable',
+        url: '/api/deep_collect/data',
+        toolbar: '#warehouseToolbar',
+        defaultToolbar: ['filter'],
+        page: {limit: 15},
+        cols: [[
+            {type: 'checkbox', fixed: 'left'},
+            {field: 'id', title: 'ID', width: 65},
+            {field: 'source_name', title: '来源', width: 90},
+            {field: 'title', title: '标题', width: 260, templet: function(d){
+                var u = normalizeUrl(d.url) || '#';
+                return '<a href="'+u+'" target="_blank" style="color:var(--accent-text);" title="'+d.title+'">'+d.title+'</a>';
+            }},
+            {field: 'keyword', title: '关键词', width: 90},
+            {field: 'summary', title: '摘要', width: 200},
+            {field: 'create_at', title: '采集时间', width: 150, sort: true},
+            {fixed: 'right', title: '操作', toolbar: '#warehouseBar', width: 120}
+        ]]
+    });
+
+    // 仓库表格事件
+    table.on('toolbar(warehouseTable)', function(obj){
+        if(obj.event === 'crawlSelected'){
+            var data = table.checkStatus(obj.config.id).data;
+            if(!data.length) return layer.msg('请至少选择一条数据');
+            doBatchCrawl(data.map(function(x){return x.id;}));
+        }
+    });
+
+    table.on('tool(warehouseTable)', function(obj){
+        if(obj.event === 'crawl'){
+            doCrawl(obj.data.id);
+        }
+    });
+
+    // ========== 采集结果表格 ==========
+    var resultTableIns = table.render({
+        elem: '#resultTable',
+        url: '/api/deep_collect/results',
+        toolbar: '#resultToolbar',
+        defaultToolbar: ['filter'],
+        page: {limit: 15},
+        cols: [[
+            {type: 'checkbox', fixed: 'left'},
+            {field: 'id', title: 'ID', width: 65},
+            {field: 'source_name', title: '来源', width: 90},
+            {field: 'title', title: '标题', width: 240, templet: function(d){ return '<span title="'+d.title+'">'+d.title+'</span>'; }},
+            {field: 'spy_keyword', title: '关键词', width: 90},
+            {field: 'crawl_status', title: '状态', width: 80, templet: function(d){
+                var cls = d.crawl_status==='success'?'stat-success':(d.crawl_status==='failed'?'stat-failed':'stat-pending');
+                var txt = d.crawl_status==='success'?'成功':(d.crawl_status==='failed'?'失败':'采集中');
+                return '<span class="stat-badge '+cls+'">'+txt+'</span>';
+            }},
+            {field: 'crawl_at', title: '采集时间', width: 150},
+            {fixed: 'right', title: '操作', toolbar: '#resultBar', width: 120}
+        ]]
+    });
+
+    table.on('toolbar(resultTable)', function(obj){
+        if(obj.event === 'batchDelResult'){
+            var data = table.checkStatus(obj.config.id).data;
+            if(!data.length) return layer.msg('请选择记录');
+            layer.confirm('确定删除'+data.length+'条？', function(i){
+                $.post('/api/deep_collect/results', {action:'batch_delete', ids:data.map(function(x){return x.id}).join(','), _xsrf:xsrf}, function(r){
+                    layer.close(i); layer.msg(r.msg, {icon:r.code===0?1:2}); resultTableIns.reload();
+                }, 'json');
+            });
+        }
+    });
+
+    table.on('tool(resultTable)', function(obj){
+        if(obj.event === 'view'){
+            loadDetail(obj.data.id);
+        } else if(obj.event === 'del'){
+            layer.confirm('确定删除？', function(i){
+                $.post('/api/deep_collect/results', {action:'delete', id:obj.data.id, _xsrf:xsrf}, function(r){
+                    layer.close(i); obj.del(); layer.msg(r.msg, {icon:r.code===0?1:2});
+                }, 'json');
+            });
+        }
+    });
+
+    // ========== 任务管理表格 ==========
+    var taskTableIns = table.render({
+        elem: '#taskTable',
+        url: '/api/deep_collect',
+        toolbar: '#taskToolbar',
+        defaultToolbar: ['filter'],
+        page: {limit: 15},
+        cols: [[
+            {type: 'checkbox'},
+            {field: 'id', title: 'ID', width: 65},
+            {field: 'name', title: '任务名称', width: 160},
+            {field: 'target_url', title: '目标URL', width: 200},
+            {field: 'collect_type', title: '类型', width: 80},
+            {field: 'cron_expression', title: '定时', width: 100},
+            {field: 'is_active', title: '状态', width: 70, templet: function(d){return d.is_active==1?'<span class="layui-badge layui-bg-blue">启用</span>':'<span class="layui-badge">停用</span>';}},
+            {field: 'create_at', title: '创建时间', width: 150},
+            {fixed: 'right', title: '操作', toolbar: '#taskBar', width: 130}
+        ]]
+    });
+
+    table.on('toolbar(taskTable)', function(obj){
+        if(obj.event === 'addTask') openTaskForm('add',{});
+        else if(obj.event === 'batchDelTask'){
+            var d = table.checkStatus(obj.config.id).data;
+            if(!d.length) return layer.msg('请选择记录');
+            layer.confirm('确定删除'+d.length+'条？', function(i){
+                $.post('/api/deep_collect', {action:'batch_delete', ids:d.map(function(x){return x.id}).join(','), _xsrf:xsrf}, function(r){
+                    layer.close(i); layer.msg(r.msg,{icon:r.code===0?1:2}); taskTableIns.reload();
+                }, 'json');
+            });
+        }
+    });
+
+    table.on('tool(taskTable)', function(obj){
+        if(obj.event === 'del'){
+            layer.confirm('确定删除？', function(i){
+                $.post('/api/deep_collect', {action:'delete', id:obj.data.id, _xsrf:xsrf}, function(r){
+                    layer.close(i); if(r.code===0){obj.del();layer.msg(r.msg,{icon:1});} else layer.msg(r.msg,{icon:2});
+                }, 'json');
+            });
+        } else if(obj.event === 'edit') openTaskForm('edit', obj.data);
+    });
+
+    function openTaskForm(act, data){
+        layer.open({
+            type:1, title:act==='add'?'新增任务':'编辑任务', area:['600px','460px'],
+            content: $('#taskFormTpl').html(),
+            success: function(layero, idx){
+                $('#formAction').val(act);
+                if(act==='edit') form.val('taskForm', data);
+                form.on('submit(saveTask)', function(fd){
+                    $.post('/api/deep_collect', fd.field, function(r){
+                        if(r.code===0){layer.close(idx);layer.msg(r.msg,{icon:1});taskTableIns.reload();}
+                        else layer.msg(r.msg,{icon:2});
+                    }, 'json'); return false;
+                });
+            }
+        });
+    }
+
+    // ========== Tab切换时重载表格 ==========
+    element.on('tab(leftTab)', function(data){
+        if(data.elem.getAttribute('lay-id') === 'warehouse') warehouseTableIns.reload();
+        else if(data.elem.getAttribute('lay-id') === 'results') resultTableIns.reload();
+        else if(data.elem.getAttribute('lay-id') === 'tasks') taskTableIns.reload();
+    });
+
+    // ========== 搜索 ==========
+    $('#btnSearch').click(function(){
+        var kw = $('#searchKeyword').val().trim();
+        warehouseTableIns.reload({where: {keyword: kw}, page: {curr: 1}});
+    });
+
+    $('#searchKeyword').on('keydown', function(e){ if(e.keyCode===13) $('#btnSearch').click(); });
+
+    // ========== 批量采集 ==========
+    $('#btnBatchCrawl').click(function(){
+        var data = table.checkStatus(warehouseTableIns.config.id).data;
+        if(!data.length) return layer.msg('请先勾选数据仓库中的条目');
+        doBatchCrawl(data.map(function(x){return x.id;}));
+    });
+
+    function doBatchCrawl(ids){
+        var total = ids.length, done = 0, fail = 0;
+        var idx = layer.load(2, {shade: [0.3,'#000']});
+        function next(i){
+            if(i >= ids.length){
+                layer.close(idx);
+                layer.msg('采集完成：成功'+(total-fail)+'条，失败'+fail+'条', {icon: fail?2:1});
+                resultTableIns.reload();
+                return;
+            }
+            $.get('/api/deep_collect/run', {spy_data_id: ids[i], _xsrf: xsrf}, function(r){
+                if(r.code===0) done++; else fail++;
+                next(i+1);
+            }, 'json');
+        }
+        next(0);
+    }
+
+    function doCrawl(spyDataId){
+        var idx = layer.load(2, {shade: [0.3,'#000']});
+        $.get('/api/deep_collect/run', {spy_data_id: spyDataId, _xsrf: xsrf}, function(r){
+            layer.close(idx);
+            if(r.code===0){
+                layer.msg('深度采集成功！', {icon:1});
+                resultTableIns.reload();
+                // 自动显示结果
+                if(r.data && r.data.id) loadDetail(r.data.id);
+            } else {
+                layer.msg(r.msg || '采集失败', {icon:2});
+            }
+        }, 'json');
+    }
+
+    // ========== 右侧详情展示 ==========
+    function loadDetail(resultId){
+        var idx = layer.load(2, {shade: [0.3,'#000']});
+        $.get('/api/deep_collect/result_detail', {id: resultId, _xsrf: xsrf}, function(r){
+            layer.close(idx);
+            if(r.code===0 && r.data){
+                var d = r.data;
+                $('#dcEmpty').hide();
+                $('#dcHeader').show();
+                $('#dcBody').show();
+                $('#dcTitle').text(d.title || '无标题');
+
+                var statusCls = d.crawl_status==='success'?'stat-success':(d.crawl_status==='failed'?'stat-failed':'stat-pending');
+                var statusTxt = d.crawl_status==='success'?'采集成功':(d.crawl_status==='failed'?'采集失败':'采集中');
+                $('#dcStatus').html('<span class="stat-badge '+statusCls+'">'+statusTxt+'</span>');
+
+                var metaHtml = '';
+                if(d.source_name) metaHtml += '<span>来源：'+d.source_name+'</span> &nbsp;|&nbsp; ';
+                if(d.spy_keyword) metaHtml += '<span>关键词：'+d.spy_keyword+'</span> &nbsp;|&nbsp; ';
+                if(d.crawl_at) metaHtml += '<span>采集时间：'+d.crawl_at+'</span>';
+
+                var images = [];
+                try { images = JSON.parse(d.images_json || '[]'); } catch(e){}
+
+                var bodyHtml = '<div class="article-meta">'+metaHtml+'</div>';
+
+                // 先展示图片
+                if(images.length > 0){
+                    bodyHtml += '<div style="margin-bottom:16px;">';
+                    images.forEach(function(img){
+                        var src = img.local || img.original || '';
+                        bodyHtml += '<img src="'+src+'" alt="'+(img.alt||'')+'" style="max-width:100%;display:block;margin:8px auto;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.1);" onerror="this.style.display=\'none\'">';
+                    });
+                    bodyHtml += '</div>';
+                }
+
+                // 正文
+                var content = d.full_content || '';
+                if(content){
+                    var paragraphs = content.split('\n');
+                    paragraphs.forEach(function(p){
+                        p = p.trim();
+                        if(p) bodyHtml += '<p>'+p+'</p>';
+                    });
+                }
+
+                // 如果没有图片也没正文，使用HTML内容
+                if(!content && images.length===0 && d.content_html){
+                    bodyHtml += d.content_html;
+                }
+
+                // 失败状态显示错误详情
+                if(d.crawl_status==='failed'){
+                    var sourceUrl = normalizeUrl(d.spy_url || d.url) || '#';
+                    bodyHtml += '<div style="margin-top:20px;padding:15px;background:var(--warning-bg);border-radius:8px;color:var(--warning);">'+
+                        '<strong><i class="fas fa-exclamation-triangle"></i> 采集失败</strong>'+
+                        '<p style="margin:8px 0 0 0;font-size:13px;color:var(--ink-muted);text-indent:0;">'+(d.error_msg || '未知错误')+'</p>'+
+                        '<p style="margin:8px 0 0 0;font-size:13px;text-indent:0;"><a href="'+sourceUrl+'" target="_blank" style="color:var(--accent-text);">点击访问原文 <i class="fas fa-external-link-alt"></i></a></p>'+
+                        '</div>';
+                }
+                // 如果完全没内容
+                if(!content && images.length===0 && (!d.content_html || d.content_html.length<20) && d.crawl_status!=='failed'){
+                    bodyHtml += '<div style="margin-top:20px;padding:15px;background:var(--info-bg);border-radius:8px;color:var(--info);">'+
+                        '<strong><i class="fas fa-info-circle"></i> 正文内容为空</strong>'+
+                        '<p style="margin:8px 0 0 0;font-size:13px;color:var(--ink-muted);text-indent:0;">该页面可能为动态加载，暂时无法提取正文，建议<a href="'+normalizeUrl(d.spy_url||d.url||'#')+'" target="_blank" style="color:var(--accent-text);">点击访问原文</a></p>'+
+                        '</div>';
+                }
+
+                $('#dcBody').html(bodyHtml);
+                $('#dcBody')[0].scrollTop = 0;
+            } else {
+                layer.msg(r.msg || '未找到数据', {icon:2});
+            }
+        }, 'json');
+    }
+});
+</script>
+{% end %}

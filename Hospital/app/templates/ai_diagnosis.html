@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+
+{% block title %}数智诊断{% end %}
+
+{% block content %}
+<div class="card chat-panel">
+    <div class="card-header bg-brand chat-panel-header">
+        <div class="d-flex align-items-center">
+            <div class="chat-avatar chat-avatar-lg me-3"><i class="fas fa-stethoscope"></i></div>
+            <div>
+                <h5 class="card-title mb-0 text-white">AI诊断助手</h5>
+                <p class="text-white text-opacity-75 small mb-0">输入患者症状，获取专业诊断建议</p>
+            </div>
+        </div>
+    </div>
+    <div class="chat-panel-body">
+        <div id="chatMessages" class="chat-messages">
+            <div class="d-flex justify-content-center mb-4">
+                <span class="chat-system-badge">欢迎使用AI诊断服务</span>
+            </div>
+            <div class="chat-message bot-message">
+                <div class="d-flex">
+                    <div class="chat-avatar me-3"><i class="fas fa-stethoscope"></i></div>
+                    <div class="chat-bubble-bot">
+                        <p class="mb-1">您好！我是AI诊断助手。</p>
+                        <p class="mb-1">请详细描述患者的症状，我将为您提供专业的诊断分析。</p>
+                        <p class="mb-0">例如：<code>患者发烧38.5°C，伴有咳嗽、头痛、乏力</code></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="card-footer chat-panel-footer border-0">
+        <div class="input-group">
+            <textarea class="form-control" id="chatInput" rows="2" placeholder="请详细描述患者的症状..."></textarea>
+            <button class="btn btn-success px-4" onclick="sendMessage()">
+                <i class="fas fa-stethoscope me-1"></i>诊断
+            </button>
+        </div>
+    </div>
+</div>
+{% end %}
+
+{% block scripts %}
+<script>
+function sendMessage() {
+    var message = document.getElementById('chatInput').value.trim();
+    if (!message) return;
+
+    var chatMessages = document.getElementById('chatMessages');
+    chatMessages.innerHTML += `
+        <div class="chat-message user-message d-flex">
+            <div class="chat-bubble-user ms-auto">${escapeHtml(message)}</div>
+            <div class="chat-avatar ms-3"><i class="fas fa-user"></i></div>
+        </div>
+    `;
+
+    document.getElementById('chatInput').value = '';
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+
+    chatMessages.innerHTML += `
+        <div class="chat-message bot-message">
+            <div class="d-flex">
+                <div class="chat-avatar me-3"><i class="fas fa-stethoscope"></i></div>
+                <div class="chat-bubble-bot">
+                    <div class="typing-indicator"><span></span><span></span><span></span></div>
+                </div>
+            </div>
+        </div>
+    `;
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+
+    fetch('/api/ai/diagnosis', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symptoms: message })
+    }).then(function(res) { return res.json(); }).then(function(data) {
+        var messages = chatMessages.getElementsByClassName('chat-message');
+        var lastMessage = messages[messages.length - 1];
+        if (lastMessage.querySelector('.typing-indicator')) {
+            lastMessage.remove();
+        }
+
+        var reply = data.code === 0 ? escapeHtml(data.data).replace(/\\n/g, '<br>') : (data.message || '诊断分析失败');
+        chatMessages.innerHTML += `
+            <div class="chat-message bot-message">
+                <div class="d-flex">
+                    <div class="chat-avatar me-3"><i class="fas fa-stethoscope"></i></div>
+                    <div class="chat-bubble-bot"><p class="mb-0">${reply}</p></div>
+                </div>
+            </div>
+        `;
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }).catch(function() {
+        var messages = chatMessages.getElementsByClassName('chat-message');
+        var lastMessage = messages[messages.length - 1];
+        if (lastMessage.querySelector('.typing-indicator')) {
+            lastMessage.remove();
+        }
+        chatMessages.innerHTML += `
+            <div class="chat-message bot-message">
+                <div class="d-flex">
+                    <div class="chat-avatar me-3"><i class="fas fa-stethoscope"></i></div>
+                    <div class="chat-bubble-bot"><p class="mb-0">诊断分析失败，请稍后重试</p></div>
+                </div>
+            </div>
+        `;
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    });
+}
+
+function escapeHtml(text) {
+    var map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+    return text.replace(/[&<>"']/g, function(m) { return map[m]; });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('chatInput').addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    });
+});
+</script>
+{% end %}

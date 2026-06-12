@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+
+{% block title %}科室管理{% end %}
+
+{% block toolbar %}
+<button class="btn btn-sm btn-primary" onclick="openAddModal()">
+    <i class="fas fa-plus"></i> 添加科室
+</button>
+{% end %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">科室列表</div>
+    <div class="card-body">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>科室名称</th>
+                    <th>描述</th>
+                    <th>位置</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="departmentTable">
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="departmentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalTitle">添加科室</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="departmentForm">
+                    <input type="hidden" id="departmentId">
+                    <div class="mb-3">
+                        <label class="form-label">科室名称</label>
+                        <input type="text" class="form-control" id="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">描述</label>
+                        <textarea class="form-control" id="description" rows="2"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">位置</label>
+                        <input type="text" class="form-control" id="location">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="saveDepartment()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% end %}
+
+{% block scripts %}
+<script>
+var departmentModal = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    departmentModal = new bootstrap.Modal(document.getElementById('departmentModal'));
+    loadDepartments();
+});
+
+function loadDepartments() {
+    fetch('/api/departments').then(function(res) { return res.json(); }).then(function(data) {
+        var html = '';
+        data.data.forEach(function(dept) {
+            html += '<tr>' +
+                '<td>' + dept.id + '</td>' +
+                '<td>' + dept.name + '</td>' +
+                '<td>' + (dept.description || '-') + '</td>' +
+                '<td>' + (dept.location || '-') + '</td>' +
+                '<td>' +
+                    '<button class="btn btn-sm btn-primary me-1" onclick="openEditModal(' + dept.id + ')">编辑</button>' +
+                    '<button class="btn btn-sm btn-danger" onclick="deleteDepartment(' + dept.id + ')">删除</button>' +
+                '</td>' +
+            '</tr>';
+        });
+        document.getElementById('departmentTable').innerHTML = html;
+    });
+}
+
+function openAddModal() {
+    document.getElementById('modalTitle').textContent = '添加科室';
+    document.getElementById('departmentForm').reset();
+    document.getElementById('departmentId').value = '';
+    departmentModal.show();
+}
+
+function openEditModal(id) {
+    fetch('/api/departments/' + id).then(function(res) { return res.json(); }).then(function(data) {
+        document.getElementById('modalTitle').textContent = '编辑科室';
+        document.getElementById('departmentId').value = data.data.id;
+        document.getElementById('name').value = data.data.name;
+        document.getElementById('description').value = data.data.description || '';
+        document.getElementById('location').value = data.data.location || '';
+        departmentModal.show();
+    });
+}
+
+function saveDepartment() {
+    var id = document.getElementById('departmentId').value;
+    var data = {
+        name: document.getElementById('name').value,
+        description: document.getElementById('description').value,
+        location: document.getElementById('location').value
+    };
+    
+    var method = id ? 'PUT' : 'POST';
+    var url = id ? '/api/departments/' + id : '/api/departments';
+    
+    fetch(url, {
+        method: method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    }).then(function(res) { return res.json(); }).then(function(result) {
+        if (result.code === 0) {
+            departmentModal.hide();
+            loadDepartments();
+        } else {
+            alert(result.message);
+        }
+    });
+}
+
+function deleteDepartment(id) {
+    if (confirm('确定要删除该科室吗？')) {
+        fetch('/api/departments/' + id, { method: 'DELETE' }).then(function(res) { return res.json(); }).then(function(result) {
+            if (result.code === 0) {
+                loadDepartments();
+            } else {
+                alert(result.message);
+            }
+        });
+    }
+}
+</script>
+{% end %}

@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+
+{% block title %}数字员工{% end %}
+
+{% block content %}
+<div class="card chat-panel">
+    <div class="card-header bg-brand chat-panel-header">
+        <div class="d-flex align-items-center">
+            <div class="chat-avatar chat-avatar-lg me-3"><i class="fas fa-robot"></i></div>
+            <div>
+                <h5 class="card-title mb-0 text-white">数字员工</h5>
+                <p class="text-white text-opacity-75 small mb-0">输入 @诊小断 开始对话</p>
+            </div>
+        </div>
+    </div>
+    <div class="chat-panel-body">
+        <div id="chatMessages" class="chat-messages">
+            <div class="d-flex justify-content-center mb-4">
+                <span class="chat-system-badge">欢迎使用数字员工服务</span>
+            </div>
+            <div class="chat-message bot-message">
+                <div class="d-flex">
+                    <div class="chat-avatar me-3"><i class="fas fa-robot"></i></div>
+                    <div class="chat-bubble-bot">
+                        <p class="mb-1">您好！我是数字员工助手。</p>
+                        <p class="mb-1">您可以输入 <code>@诊小断 + 疾病名称</code> 来查询疾病信息。</p>
+                        <p class="mb-0">例如：<code>@诊小断 高血压</code></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="card-footer chat-panel-footer border-0">
+        <div class="input-group">
+            <span class="input-group-text"><i class="fas fa-at"></i></span>
+            <input type="text" class="form-control" id="chatInput" placeholder="输入 @诊小断 + 查询内容，例如：@诊小断 感冒">
+            <button class="btn btn-success px-4" onclick="sendMessage()">
+                <i class="fas fa-paper-plane"></i>
+            </button>
+        </div>
+    </div>
+</div>
+{% end %}
+
+{% block scripts %}
+<script>
+function sendMessage() {
+    var message = document.getElementById('chatInput').value.trim();
+    if (!message) return;
+
+    var chatMessages = document.getElementById('chatMessages');
+    chatMessages.innerHTML += `
+        <div class="chat-message user-message d-flex">
+            <div class="chat-bubble-user ms-auto">${escapeHtml(message)}</div>
+            <div class="chat-avatar ms-3"><i class="fas fa-user"></i></div>
+        </div>
+    `;
+
+    document.getElementById('chatInput').value = '';
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+
+    if (!message.includes('@诊小断')) {
+        chatMessages.innerHTML += `
+            <div class="chat-message bot-message">
+                <div class="d-flex">
+                    <div class="chat-avatar me-3"><i class="fas fa-robot"></i></div>
+                    <div class="chat-bubble-bot">
+                        <p class="mb-1">请在消息中包含 <code>@诊小断</code> 来查询疾病信息。</p>
+                        <p class="mb-0">例如：<code>@诊小断 糖尿病</code></p>
+                    </div>
+                </div>
+            </div>
+        `;
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+        return;
+    }
+
+    var query = message.replace('@诊小断', '').trim();
+
+    chatMessages.innerHTML += `
+        <div class="chat-message bot-message">
+            <div class="d-flex">
+                <div class="chat-avatar me-3"><i class="fas fa-robot"></i></div>
+                <div class="chat-bubble-bot">
+                    <div class="typing-indicator"><span></span><span></span><span></span></div>
+                </div>
+            </div>
+        </div>
+    `;
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+
+    fetch('/api/digital_employee', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ disease_name: query })
+    }).then(function(res) { return res.json(); }).then(function(data) {
+        var messages = chatMessages.getElementsByClassName('chat-message');
+        var lastMessage = messages[messages.length - 1];
+        if (lastMessage.querySelector('.typing-indicator')) {
+            lastMessage.remove();
+        }
+
+        if (data.code === 0) {
+            var diseaseData = data.data;
+            var responseHtml = '<p class="mb-2"><strong>疾病名称：</strong>' + (diseaseData.name || '-') + '</p>';
+            if (diseaseData.alias) responseHtml += '<p class="mb-2"><strong>别名：</strong>' + diseaseData.alias + '</p>';
+            if (diseaseData.department) responseHtml += '<p class="mb-2"><strong>所属科室：</strong>' + diseaseData.department + '</p>';
+            if (diseaseData.cause) responseHtml += '<p class="mb-2"><strong>病因：</strong>' + diseaseData.cause + '</p>';
+            if (diseaseData.symptom) responseHtml += '<p class="mb-2"><strong>症状：</strong>' + diseaseData.symptom + '</p>';
+            if (diseaseData.diagnosis) responseHtml += '<p class="mb-2"><strong>诊断：</strong>' + diseaseData.diagnosis + '</p>';
+            if (diseaseData.treatment) responseHtml += '<p class="mb-2"><strong>治疗：</strong>' + diseaseData.treatment + '</p>';
+            if (diseaseData.prevent) responseHtml += '<p class="mb-0"><strong>预防：</strong>' + diseaseData.prevent + '</p>';
+
+            chatMessages.innerHTML += `
+                <div class="chat-message bot-message">
+                    <div class="d-flex">
+                        <div class="chat-avatar me-3"><i class="fas fa-robot"></i></div>
+                        <div class="chat-bubble-bot">${responseHtml}</div>
+                    </div>
+                </div>
+            `;
+        } else {
+            chatMessages.innerHTML += `
+                <div class="chat-message bot-message">
+                    <div class="d-flex">
+                        <div class="chat-avatar me-3"><i class="fas fa-robot"></i></div>
+                        <div class="chat-bubble-bot"><p class="mb-0">${data.message || '未找到相关疾病信息'}</p></div>
+                    </div>
+                </div>
+            `;
+        }
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }).catch(function() {
+        var messages = chatMessages.getElementsByClassName('chat-message');
+        var lastMessage = messages[messages.length - 1];
+        if (lastMessage.querySelector('.typing-indicator')) {
+            lastMessage.remove();
+        }
+        chatMessages.innerHTML += `
+            <div class="chat-message bot-message">
+                <div class="d-flex">
+                    <div class="chat-avatar me-3"><i class="fas fa-robot"></i></div>
+                    <div class="chat-bubble-bot"><p class="mb-0">查询失败，请稍后重试</p></div>
+                </div>
+            </div>
+        `;
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    });
+}
+
+function escapeHtml(text) {
+    var map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+    return text.replace(/[&<>"']/g, function(m) { return map[m]; });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('chatInput').addEventListener('keyup', function(e) {
+        if (e.key === 'Enter') sendMessage();
+    });
+});
+</script>
+{% end %}

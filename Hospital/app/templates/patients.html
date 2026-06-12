@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+
+{% block title %}患者管理{% end %}
+
+{% block toolbar %}
+<button class="btn btn-sm btn-primary" onclick="openAddModal()">
+    <i class="fas fa-plus"></i> 添加患者
+</button>
+{% end %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">患者列表</div>
+    <div class="card-body">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>姓名</th>
+                    <th>身份证号</th>
+                    <th>联系电话</th>
+                    <th>性别</th>
+                    <th>出生日期</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="patientTable">
+            </tbody>
+        </table>
+        <nav aria-label="Page navigation">
+            <ul class="pagination justify-content-center" id="pagination">
+            </ul>
+        </nav>
+    </div>
+</div>
+
+<div class="modal fade" id="patientModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalTitle">添加患者</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="patientForm">
+                    <input type="hidden" id="patientId">
+                    <div class="mb-3">
+                        <label class="form-label">姓名</label>
+                        <input type="text" class="form-control" id="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">身份证号</label>
+                        <input type="text" class="form-control" id="id_card" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">联系电话</label>
+                        <input type="tel" class="form-control" id="phone">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">性别</label>
+                        <select class="form-select" id="gender">
+                            <option value="男">男</option>
+                            <option value="女">女</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">出生日期</label>
+                        <input type="date" class="form-control" id="birthday">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">地址</label>
+                        <textarea class="form-control" id="address" rows="2"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="savePatient()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% end %}
+
+{% block scripts %}
+<script>
+var currentPage = 1;
+var totalPages = 1;
+var patientModal = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    patientModal = new bootstrap.Modal(document.getElementById('patientModal'));
+    loadPatients(1);
+});
+
+function loadPatients(page) {
+    currentPage = page;
+    fetch('/api/patients?page=' + page + '&limit=10', { credentials: 'include' }).then(function(res) { return res.json(); }).then(function(data) {
+        var html = '';
+        data.data.list.forEach(function(patient) {
+            html += '<tr>' +
+                '<td>' + patient.id + '</td>' +
+                '<td>' + patient.name + '</td>' +
+                '<td>' + maskIdCard(patient.id_card) + '</td>' +
+                '<td>' + (patient.phone || '-') + '</td>' +
+                '<td>' + (patient.gender || '-') + '</td>' +
+                '<td>' + (patient.birthday || '-') + '</td>' +
+                '<td>' +
+                    '<button class="btn btn-sm btn-primary me-1" onclick="openEditModal(' + patient.id + ')">编辑</button>' +
+                    '<button class="btn btn-sm btn-danger" onclick="deletePatient(' + patient.id + ')">删除</button>' +
+                '</td>' +
+            '</tr>';
+        });
+        document.getElementById('patientTable').innerHTML = html;
+        totalPages = Math.ceil(data.data.total / 10);
+        renderPagination(page);
+    });
+}
+
+function maskIdCard(idCard) {
+    if (!idCard) return '';
+    return idCard.slice(0, 3) + '********' + idCard.slice(-4);
+}
+
+function renderPagination(page) {
+    var html = '';
+    html += '<li class="page-item ' + (page <= 1 ? 'disabled' : '') + '"><a class="page-link" href="javascript:void(0)" onclick="loadPatients(' + (page - 1) + ')">上一页</a></li>';
+    for (var i = 1; i <= totalPages; i++) {
+        html += '<li class="page-item ' + (i === page ? 'active' : '') + '"><a class="page-link" href="javascript:void(0)" onclick="loadPatients(' + i + ')">' + i + '</a></li>';
+    }
+    html += '<li class="page-item ' + (page >= totalPages ? 'disabled' : '') + '"><a class="page-link" href="javascript:void(0)" onclick="loadPatients(' + (page + 1) + ')">下一页</a></li>';
+    document.getElementById('pagination').innerHTML = html;
+}
+
+function openAddModal() {
+    document.getElementById('modalTitle').textContent = '添加患者';
+    document.getElementById('patientForm').reset();
+    document.getElementById('patientId').value = '';
+    patientModal.show();
+}
+
+function openEditModal(id) {
+    fetch('/api/patients/' + id).then(function(res) { return res.json(); }).then(function(data) {
+        document.getElementById('modalTitle').textContent = '编辑患者';
+        document.getElementById('patientId').value = data.data.id;
+        document.getElementById('name').value = data.data.name;
+        document.getElementById('id_card').value = data.data.id_card;
+        document.getElementById('phone').value = data.data.phone || '';
+        document.getElementById('gender').value = data.data.gender || '男';
+        document.getElementById('birthday').value = data.data.birthday || '';
+        document.getElementById('address').value = data.data.address || '';
+        patientModal.show();
+    });
+}
+
+function savePatient() {
+    var id = document.getElementById('patientId').value;
+    var data = {
+        name: document.getElementById('name').value,
+        id_card: document.getElementById('id_card').value,
+        phone: document.getElementById('phone').value,
+        gender: document.getElementById('gender').value,
+        birthday: document.getElementById('birthday').value,
+        address: document.getElementById('address').value
+    };
+    
+    var method = id ? 'PUT' : 'POST';
+    var url = id ? '/api/patients/' + id : '/api/patients';
+    
+    fetch(url, {
+        method: method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    }).then(function(res) { return res.json(); }).then(function(result) {
+        if (result.code === 0) {
+            patientModal.hide();
+            loadPatients(currentPage);
+        } else {
+            alert(result.message);
+        }
+    });
+}
+
+function deletePatient(id) {
+    if (confirm('确定要删除该患者吗？')) {
+        fetch('/api/patients/' + id, { method: 'DELETE' }).then(function(res) { return res.json(); }).then(function(result) {
+            if (result.code === 0) {
+                loadPatients(currentPage);
+            } else {
+                alert(result.message);
+            }
+        });
+    }
+}
+</script>
+{% end %}

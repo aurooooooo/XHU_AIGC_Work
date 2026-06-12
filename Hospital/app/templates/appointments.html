@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+
+{% block title %}预约管理{% end %}
+
+{% block toolbar %}
+<button class="btn btn-sm btn-primary" onclick="openAddModal()">
+    <i class="fas fa-plus"></i> 新增预约
+</button>
+{% end %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <div class="row">
+            <div class="col-md-3">
+                <select class="form-select" id="statusFilter" onchange="loadAppointments(1)">
+                    <option value="">全部状态</option>
+                    <option value="pending">待支付</option>
+                    <option value="paid">已支付</option>
+                    <option value="cancelled">已取消</option>
+                    <option value="completed">已完成</option>
+                    <option value="refunded">已退款</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <input type="date" class="form-control" id="dateFilter" onchange="loadAppointments(1)">
+            </div>
+        </div>
+    </div>
+    <div class="card-body">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>预约号</th>
+                    <th>患者</th>
+                    <th>医生</th>
+                    <th>就诊日期</th>
+                    <th>时段</th>
+                    <th>费用</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="appointmentTable">
+            </tbody>
+        </table>
+        <nav aria-label="Page navigation">
+            <ul class="pagination justify-content-center" id="pagination">
+            </ul>
+        </nav>
+    </div>
+</div>
+
+<div class="modal fade" id="appointmentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalTitle">新增预约</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="appointmentForm">
+                    <input type="hidden" id="appointmentId">
+                    <div class="mb-3">
+                        <label class="form-label">患者</label>
+                        <select class="form-select" id="patient_id" required>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">医生</label>
+                        <select class="form-select" id="doctor_id" required>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">就诊日期</label>
+                        <input type="date" class="form-control" id="appointment_date" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">就诊时段</label>
+                        <select class="form-select" id="session_type">
+                            <option value="morning">上午</option>
+                            <option value="afternoon">下午</option>
+                            <option value="evening">夜诊</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">挂号费</label>
+                        <input type="number" class="form-control" id="fee" value="50">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">备注</label>
+                        <textarea class="form-control" id="notes" rows="2"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="saveAppointment()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% end %}
+
+{% block scripts %}
+<script>
+var currentPage = 1;
+var totalPages = 1;
+var appointmentModal = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    appointmentModal = new bootstrap.Modal(document.getElementById('appointmentModal'));
+    loadAppointments(1);
+});
+
+function loadAppointments(page) {
+    currentPage = page;
+    var status = document.getElementById('statusFilter').value;
+    var date = document.getElementById('dateFilter').value;
+    var url = '/api/appointments?page=' + page + '&limit=10';
+    if (status) url += '&status=' + status;
+    if (date) url += '&date=' + date;
+    fetch(url, { credentials: 'include' }).then(function(res) { return res.json(); }).then(function(data) {
+        var html = '';
+        data.data.list.forEach(function(appointment) {
+            var actionHtml = '';
+            if (appointment.status === 'confirmed') {
+                actionHtml = '<button class="btn btn-sm btn-primary" onclick="addRecordFromAppointment(' + appointment.patient_id + ', ' + appointment.doctor_id + ')">添加病历</button>';
+            } else {
+                actionHtml = '-';
+            }
+            html += '<tr>' +
+                '<td>' + (appointment.order_no || appointment.id) + '</td>' +
+                '<td>' + (appointment.patient_name || '-') + '</td>' +
+                '<td>' + (appointment.doctor_name || '-') + '</td>' +
+                '<td>' + (appointment.appt_date || '-') + '</td>' +
+                '<td>' + getSessionText(appointment.session_type) + '</td>' +
+                '<td>¥' + (appointment.amount || appointment.fee || 0) + '</td>' +
+                '<td><span class="badge ' + getStatusBadge(appointment.status) + '">' + getStatusText(appointment.status) + '</span></td>' +
+                '<td>' + actionHtml + '</td>' +
+            '</tr>';
+        });
+        document.getElementById('appointmentTable').innerHTML = html;
+        totalPages = Math.ceil(data.data.total / 10) || 1;
+        renderPagination(page);
+    });
+}
+
+function getSessionText(session) {
+    var map = { 'morning': '上午', 'afternoon': '下午', 'evening': '夜诊' };
+    return map[session] || session;
+}
+
+function getStatusBadge(status) {
+    var map = {
+        'pending_payment': 'bg-warning',
+        'confirmed': 'bg-success',
+        'cancelled': 'bg-secondary',
+        'completed': 'bg-info',
+        'expired': 'bg-danger'
+    };
+    return map[status] || 'bg-secondary';
+}
+
+function getStatusText(status) {
+    var map = {
+        'pending_payment': '待支付',
+        'confirmed': '预约成功',
+        'cancelled': '已取消',
+        'completed': '已完成',
+        'expired': '已过期'
+    };
+    return map[status] || status;
+}
+
+function renderPagination(page) {
+    var html = '';
+    html += '<li class="page-item ' + (page <= 1 ? 'disabled' : '') + '"><a class="page-link" href="javascript:void(0)" onclick="loadAppointments(' + (page - 1) + ')">上一页</a></li>';
+    for (var i = 1; i <= totalPages; i++) {
+        html += '<li class="page-item ' + (i === page ? 'active' : '') + '"><a class="page-link" href="javascript:void(0)" onclick="loadAppointments(' + i + ')">' + i + '</a></li>';
+    }
+    html += '<li class="page-item ' + (page >= totalPages ? 'disabled' : '') + '"><a class="page-link" href="javascript:void(0)" onclick="loadAppointments(' + (page + 1) + ')">下一页</a></li>';
+    document.getElementById('pagination').innerHTML = html;
+}
+
+function loadPatients() {
+    fetch('/api/patients', { credentials: 'include' }).then(function(res) { return res.json(); }).then(function(data) {
+        var html = '<option value="">请选择患者</option>';
+        data.data.list.forEach(function(patient) {
+            html += '<option value="' + patient.id + '">' + patient.name + '</option>';
+        });
+        document.getElementById('patient_id').innerHTML = html;
+    });
+}
+
+function loadDoctors() {
+    fetch('/api/doctors').then(function(res) { return res.json(); }).then(function(data) {
+        var html = '<option value="">请选择医生</option>';
+        data.data.list.forEach(function(doctor) {
+            html += '<option value="' + doctor.id + '">' + doctor.name + ' - ' + doctor.title + '</option>';
+        });
+        document.getElementById('doctor_id').innerHTML = html;
+    });
+}
+
+function openAddModal() {
+    document.getElementById('modalTitle').textContent = '新增预约';
+    document.getElementById('appointmentForm').reset();
+    document.getElementById('appointmentId').value = '';
+    loadPatients();
+    loadDoctors();
+    appointmentModal.show();
+}
+
+function saveAppointment() {
+    var data = {
+        patient_id: document.getElementById('patient_id').value,
+        doctor_id: document.getElementById('doctor_id').value,
+        appointment_date: document.getElementById('appointment_date').value,
+        session_type: document.getElementById('session_type').value,
+        fee: document.getElementById('fee').value,
+        notes: document.getElementById('notes').value
+    };
+    
+    fetch('/api/appointments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    }).then(function(res) { return res.json(); }).then(function(result) {
+        if (result.code === 0) {
+            appointmentModal.hide();
+            loadAppointments(currentPage);
+        } else {
+            alert(result.message);
+        }
+    });
+}
+
+function viewDetail(id) {
+    window.open('/appointment?id=' + id, '_blank');
+}
+
+function addRecordFromAppointment(patientId, doctorId) {
+    window.location.href = '/records?action=add&patient_id=' + patientId + '&doctor_id=' + doctorId;
+}
+</script>
+{% end %}

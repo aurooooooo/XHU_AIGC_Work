@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>登录 - 智慧医疗系统</title>
+    <link rel="stylesheet" href="/static/dist/bootstrap-5.3.8-dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/static/dist/fontawesome-free-5.15.4-web/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/theme.css">
+</head>
+<body class="auth-page">
+    <div class="container">
+        <div class="row justify-content-center min-vh-100 align-items-center py-4">
+            <div class="col-md-5 col-lg-4">
+                <div class="card auth-card">
+                    <div class="auth-header">
+                        <div class="auth-icon"><i class="fas fa-heartbeat"></i></div>
+                        <h3>智慧医疗系统</h3>
+                        <p>医院挂号预约管理平台</p>
+                    </div>
+                    <div class="auth-body">
+                        <form id="loginForm">
+                            <div class="mb-3">
+                                <label for="username" class="form-label">用户名</label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="fas fa-user"></i></span>
+                                    <input type="text" class="form-control" id="username" placeholder="请输入用户名" autocomplete="username">
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label for="password" class="form-label">密码</label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="fas fa-lock"></i></span>
+                                    <input type="password" class="form-control" id="password" placeholder="请输入密码" autocomplete="current-password">
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-success btn-auth w-100 mt-3">
+                                <i class="fas fa-sign-in-alt me-2"></i>登录
+                            </button>
+                        </form>
+                        <div class="mt-4 text-center">
+                            <a href="/register" class="text-brand text-decoration-none">
+                                <i class="fas fa-user-plus me-1"></i>还没有账号？立即注册
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                <p class="text-center auth-footer-text mt-4 mb-0">© 2026 智慧医疗挂号预约系统</p>
+            </div>
+        </div>
+    </div>
+    <script>
+        document.getElementById('loginForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            if (!username.trim()) {
+                alert('请输入用户名');
+                return;
+            }
+            if (!password.trim()) {
+                alert('请输入密码');
+                return;
+            }
+            fetch('/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'login', username, password })
+            }).then(res => res.json()).then(data => {
+                if (data.code === 0) {
+                    var roleId = data.data.role_id;
+                    var redirectMap = { 1: '/dashboard', 3: '/appointments' };
+                    window.location.href = redirectMap[roleId] || '/appointment';
+                } else {
+                    alert(data.message);
+                }
+            }).catch(function() {
+                alert('登录失败，请稍后重试');
+            });
+        });
+    </script>
+</body>
+</html>

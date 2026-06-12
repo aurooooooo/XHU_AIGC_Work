@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }}</title>
+
+    <!-- Google Fonts: Noto Sans SC -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Bootstrap 5 -->
+    <link rel="stylesheet" href="{{ static_url('dist/bootstrap-5.3.8-dist/bootstrap-5.3.8-dist/css/bootstrap.min.css') }}">
+
+    <!-- Layui -->
+    <link rel="stylesheet" href="{{ static_url('dist/layui-v2.13.6/layui-v2.13.6/layui/css/layui.css') }}">
+
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="{{ static_url('dist/fontawesome-free-5.15.4-web/fontawesome-free-5.15.4-web/css/svg-with-js.min.css') }}">
+
+    <!-- XHUAgentOS Design System -->
+    <link rel="stylesheet" href="{{ static_url('css/base.css') }}">
+    {% block style %}{% end %}
+</head>
+<body>
+    {% block body %}{% end %}
+
+    <!-- Bootstrap JS -->
+    <script src="{{ static_url('dist/bootstrap-5.3.8-dist/bootstrap-5.3.8-dist/js/bootstrap.bundle.min.js') }}"></script>
+
+    <!-- Layui JS -->
+    <script src="{{ static_url('dist/layui-v2.13.6/layui-v2.13.6/layui/layui.js') }}"></script>
+
+    <!-- FontAwesome JS -->
+    <script defer src="{{ static_url('dist/fontawesome-free-5.15.4-web/fontawesome-free-5.15.4-web/js/all.min.js') }}"></script>
+
+    <script src="{{ static_url('js/base.js') }}"></script>
+    {% block script %}{% end %}
+</body>
+</html>

@@ -1,0 +1,12 @@
+*.pyc
+*.pyo
+__pycache__/
+hospital.db
+.env
+.vscode/
+.idea/
+node_modules/
+dist/
+build/
+*.log
+.DS_Store

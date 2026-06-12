@@ -1,0 +1,215 @@
+{% extends "../base.html" %}
+{% block style %}
+<style>
+    .member-avatars { display: flex; align-items: center; gap: 2px; }
+    .member-avatar {
+        width: 26px; height: 26px; border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 11px; color: #fff; font-weight: 600;
+    }
+    .member-avatar.user-avatar { background: oklch(0.48 0.10 245); }
+    .member-avatar.emp-avatar { background: oklch(0.52 0.14 45); }
+    .chat-link { color: var(--accent); cursor: pointer; font-weight: 600; }
+    .chat-link:hover { color: var(--accent-hover); text-decoration: underline; }
+    .invite-area { padding: 14px; border: 1px solid var(--border); border-radius: 6px; max-height: 240px; overflow-y: auto; background: var(--surface-hover); }
+    .invite-area .layui-form-checkbox { margin-right: 0; margin-bottom: 10px; display: block; }
+    .invite-area .member-label { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; transition: background .2s; }
+    .invite-area .member-label:hover { background: var(--bg-subtle); }
+    .invite-area .member-name { font-size: 14px; font-weight: 600; color: var(--ink); flex: 1; }
+    .invite-area .member-desc { font-size: 11px; color: var(--ink-faint); }
+    .invite-area .member-tag { font-size: 11px; padding: 2px 8px; border-radius: 10px; color: #fff; white-space: nowrap; }
+    .invite-area .tag-user { background: oklch(0.48 0.10 245); }
+    .invite-area .tag-emp { background: oklch(0.52 0.14 45); }
+    .invite-section { margin-bottom: 14px; }
+    .invite-section .section-title { font-weight: 600; font-size: 13px; color: var(--accent-text); margin-bottom: 8px; }
+</style>
+{% end %}
+
+{% block body %}
+<div class="admin-page">
+    <div class="page-header">
+        <div class="page-header-left">
+            <h1 class="page-title"><i class="fas fa-users"></i> 协作沟通</h1>
+            <p class="page-subtitle">创建群组、邀请用户和数字员工，在群聊中@数字员工获取智能回复</p>
+        </div>
+    </div>
+    <div class="layui-card">
+        <div class="layui-card-body">
+            <table id="dataTable" lay-filter="dataTable"></table>
+        </div>
+    </div>
+</div>
+
+<script type="text/html" id="toolbarDemo">
+    <div class="layui-btn-container">
+        <button class="layui-btn layui-btn-sm layui-btn-normal" lay-event="add"><i class="layui-icon layui-icon-add-1"></i> 创建群组</button>
+        <button class="layui-btn layui-btn-sm layui-btn-danger" lay-event="batchDel"><i class="layui-icon layui-icon-delete"></i> 批量删除</button>
+    </div>
+</script>
+
+<script type="text/html" id="barDemo">
+    <a class="layui-btn layui-btn-xs" lay-event="chat" style="background:var(--accent);">进入群聊</a>
+    <a class="layui-btn layui-btn-xs layui-btn-warm" lay-event="edit">编辑</a>
+    <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="invite">邀请成员</a>
+    <a class="layui-btn layui-btn-danger layui-btn-xs" lay-event="del">删除</a>
+</script>
+
+<script type="text/html" id="formTpl">
+    <div class="admin-layer-content">
+        <form class="layui-form admin-form-container" lay-filter="dataForm">
+            <input type="hidden" name="id"><input type="hidden" name="action" id="formAction"><input type="hidden" name="_xsrf" value="{{ handler.xsrf_token }}">
+            <div class="layui-form-item"><label class="layui-form-label">群组名称</label><div class="layui-input-block"><input type="text" name="name" required class="layui-input" placeholder="请输入群组名称"></div></div>
+            <div class="layui-form-item"><label class="layui-form-label">群组描述</label><div class="layui-input-block"><textarea name="description" class="layui-textarea" rows="3" placeholder="描述群组的用途"></textarea></div></div>
+            <button class="layui-hide" lay-submit lay-filter="saveData" id="realSaveBtn"></button>
+        </form>
+    </div>
+    <div class="admin-layer-footer">
+        <button class="layui-btn layui-btn-sm layui-btn-normal" onclick="document.getElementById('realSaveBtn').click()">确定</button>
+        <button class="layui-btn layui-btn-primary layui-btn-sm" onclick="layer.closeAll('page')">取消</button>
+    </div>
+</script>
+
+<script type="text/html" id="inviteTpl">
+    <div class="admin-layer-content">
+            <div class="invite-section">
+            <div class="section-title"><i class="fas fa-user"></i> 邀请用户</div>
+            <div class="invite-area" id="userInviteArea">
+                <div style="color:var(--ink-muted);text-align:center;padding:20px;">加载中...</div>
+            </div>
+        </div>
+            <div class="invite-section">
+            <div class="section-title"><i class="fas fa-robot"></i> 邀请数字员工</div>
+            <div class="invite-area" id="empInviteArea">
+                <div style="color:var(--ink-muted);text-align:center;padding:20px;">加载中...</div>
+            </div>
+        </div>
+    </div>
+    <div class="admin-layer-footer">
+        <button class="layui-btn layui-btn-sm layui-btn-normal" id="confirmInviteBtn">确定邀请</button>
+        <button class="layui-btn layui-btn-primary layui-btn-sm" onclick="layer.closeAll('page')">取消</button>
+    </div>
+</script>
+{% end %}
+
+{% block script %}
+<script>
+layui.use(['table','form','layer','jquery'],function(){
+    var table=layui.table,form=layui.form,layer=layui.layer,$=layui.$,xsrf='{{ handler.xsrf_token }}';
+
+    table.render({
+        elem:'#dataTable',url:'/api/collaboration',toolbar:'#toolbarDemo',
+        page:{limit:20},defaultToolbar:['filter'],
+        cols:[[
+            {type:'checkbox'},
+            {field:'id',title:'ID',width:60},
+            {field:'name',title:'群组名称',width:160,templet:function(d){
+                return '<a class="chat-link" onclick="enterChat('+d.id+')">'+d.name+'</a>';
+            }},
+            {field:'description',title:'描述',width:180},
+            {field:'member_count',title:'成员数',width:80},
+            {field:'creator_name',title:'创建者',width:100},
+            {field:'create_at',title:'创建时间',width:160},
+            {fixed:'right',title:'操作',toolbar:'#barDemo',width:360}
+        ]]
+    });
+
+    table.on('toolbar(dataTable)',function(obj){
+        if(obj.event==='add') openForm('add',{});
+        else if(obj.event==='batchDel'){
+            var d=table.checkStatus(obj.config.id).data;
+            if(!d.length) return layer.msg('请选择记录');
+            layer.confirm('确定删除'+d.length+'个群组？',function(i){
+                $.post('/api/collaboration',{action:'batch_delete',ids:d.map(function(x){return x.id}).join(','),_xsrf:xsrf},function(r){
+                    layer.close(i);layer.msg(r.msg,{icon:r.code===0?1:2});table.reload('dataTable');
+                },'json');
+            });
+        }
+    });
+
+    table.on('tool(dataTable)',function(obj){
+        if(obj.event==='chat') enterChat(obj.data.id);
+        else if(obj.event==='edit') openForm('edit',obj.data);
+        else if(obj.event==='invite') openInvite(obj.data.id);
+        else if(obj.event==='del'){
+            layer.confirm('确定删除该群组及所有消息？',function(i){
+                $.post('/api/collaboration',{action:'delete',id:obj.data.id,_xsrf:xsrf},function(r){
+                    layer.close(i);
+                    if(r.code===0){obj.del();layer.msg(r.msg,{icon:1});}else layer.msg(r.msg,{icon:2});
+                },'json');
+            });
+        }
+    });
+
+    window.enterChat = function(groupId){
+        window.location.href = '/collaboration/chat?group_id=' + groupId;
+    };
+
+    function openForm(act,data){
+        layer.open({type:1,title:act==='add'?'创建群组':'编辑群组',area:['520px','380px'],content:$('#formTpl').html(),success:function(layero,idx){
+            $('#formAction').val(act);
+            if(act==='edit') form.val('dataForm',{name:data.name,description:data.description,id:data.id});
+            form.on('submit(saveData)',function(fd){
+                var postData = {
+                    action: act==='add'?'add':'edit',
+                    id: fd.field.id,
+                    name: fd.field.name,
+                    description: fd.field.description,
+                    _xsrf: fd.field._xsrf
+                };
+                $.post('/api/collaboration',postData,function(r){
+                    if(r.code===0){layer.close(idx);layer.msg(r.msg,{icon:1});table.reload('dataTable');}
+                    else layer.msg(r.msg,{icon:2});
+                },'json');
+                return false;
+            });
+        }});
+    }
+
+    function openInvite(groupId){
+        layer.open({type:1,title:'邀请成员',area:['580px','540px'],content:$('#inviteTpl').html(),success:function(layero,idx){
+            // 加载可邀请的用户
+            $.get('/api/collaboration?action=available_users&group_id='+groupId,function(r){
+                var area=$('#userInviteArea');area.empty();
+                if(r.code===0&&r.data.length){
+                    $.each(r.data,function(i,u){
+                        area.append('<div class="member-label">'+
+                            '<input type="checkbox" name="invite_users" value="'+u.id+'" title="" lay-skin="primary">'+
+                            '<span class="member-name">'+u.username+'</span>'+
+                            '<span class="member-tag tag-user">用户</span>'+
+                            '</div>');
+                    });
+                } else area.html('<div style="color:var(--ink-muted);text-align:center;padding:10px;">没有可邀请的用户</div>');
+                form.render('checkbox');
+            });
+            // 加载可邀请的数字员工
+            $.get('/api/collaboration?action=available_employees&group_id='+groupId,function(r){
+                var area=$('#empInviteArea');area.empty();
+                if(r.code===0&&r.data.length){
+                    $.each(r.data,function(i,e){
+                        var desc=e.role_desc||'数字员工';
+                        area.append('<div class="member-label">'+
+                            '<input type="checkbox" name="invite_emps" value="'+e.id+'" title="" lay-skin="primary">'+
+                            '<span class="member-name">'+e.name+'</span>'+
+                            (desc ? '<span class="member-desc">'+desc+'</span>' : '')+
+                            '<span class="member-tag tag-emp">AI</span>'+
+                            '</div>');
+                    });
+                } else area.html('<div style="color:var(--ink-muted);text-align:center;padding:10px;">没有可邀请的数字员工</div>');
+                form.render('checkbox');
+            });
+
+            $('#confirmInviteBtn').off('click').on('click',function(){
+                var userIds=[],empIds=[];
+                $('#userInviteArea input[name="invite_users"]:checked').each(function(){userIds.push($(this).val());});
+                $('#empInviteArea input[name="invite_emps"]:checked').each(function(){empIds.push($(this).val());});
+                if(!userIds.length&&!empIds.length) return layer.msg('请至少选择一位成员',{icon:0});
+                $.post('/api/collaboration',{action:'invite_batch',group_id:groupId,user_ids:userIds.join(','),employee_ids:empIds.join(','),_xsrf:xsrf},function(r){
+                    if(r.code===0){layer.close(idx);layer.msg(r.msg,{icon:1});table.reload('dataTable');}
+                    else layer.msg(r.msg,{icon:2});
+                },'json');
+            });
+        }});
+    }
+});
+</script>
+{% end %}

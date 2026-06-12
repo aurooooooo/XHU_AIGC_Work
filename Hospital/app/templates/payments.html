@@ -1,0 +1,653 @@
+{% extends "base.html" %}
+
+{% block title %}支付结算{% end %}
+
+{% block toolbar %}
+<button class="btn btn-sm btn-primary" onclick="openPayModal()">
+    <i class="fas fa-plus"></i> 发起支付
+</button>
+<button class="btn btn-sm btn-success ms-2" onclick="openRechargeModal()">
+    <i class="fas fa-wallet"></i> 余额充值
+</button>
+{% end %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">支付记录</div>
+    <div class="card-body pb-0">
+        <div class="row mb-3">
+            <div class="col-md-4">
+                <select class="form-select" id="statusFilter" onchange="loadPayments(1)">
+                    <option value="pending_payment">待支付</option>
+                    <option value="" selected>全部状态</option>
+                    <option value="completed">已完成</option>
+                    <option value="refunded">已退款</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <input type="text" class="form-control" id="orderNoFilter" placeholder="搜索订单号" onkeyup="if(event.keyCode==13) loadPayments(1)">
+            </div>
+        </div>
+    </div>
+    <div class="card-body pt-0">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>订单号</th>
+                    <th>患者</th>
+                    <th>支付方式</th>
+                    <th>总金额</th>
+                    <th>个人支付</th>
+                    <th>医保报销</th>
+                    <th>状态</th>
+                    <th>交易号</th>
+                    <th>时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="paymentTable">
+            </tbody>
+        </table>
+        <nav aria-label="Page navigation">
+            <ul class="pagination justify-content-center" id="pagination">
+            </ul>
+        </nav>
+    </div>
+</div>
+
+<!-- 支付弹窗 -->
+<div class="modal fade" id="payModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalTitle">发起支付</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="payForm">
+                    <input type="hidden" id="payId">
+                    <div class="mb-3">
+                        <label class="form-label">订单号 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="order_no" placeholder="请输入预约订单号" required onblur="checkOrderInfo()">
+                    </div>
+                    <div class="mb-3" id="orderInfoDiv" style="display: none;">
+                        <div class="order-info-box">
+                            <div class="d-flex justify-content-between mb-2">
+                                <span>患者姓名</span>
+                                <span id="info_patient"></span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span>就诊医生</span>
+                                <span id="info_doctor"></span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span>就诊时间</span>
+                                <span id="info_time"></span>
+                            </div>
+                            <div class="d-flex justify-content-between font-bold text-success">
+                                <span>应付金额</span>
+                                <span id="info_amount"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">患者余额</label>
+                        <div class="input-group">
+                            <span class="input-group-text">¥</span>
+                            <input type="text" class="form-control" id="patient_balance" readonly>
+                            <button type="button" class="btn btn-outline-secondary" onclick="checkBalance()">查询余额</button>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-check">
+                            <input type="checkbox" class="form-check-input" id="use_balance">
+                            <span class="form-check-label">使用余额支付</span>
+                        </label>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">支付方式 <span class="text-danger">*</span></label>
+                        <div class="row">
+                            <div class="col-md-4">
+                                <label class="d-block text-center p-3 border rounded cursor-pointer select-pay" data-method="wechat">
+                                    <i class="fab fa-weixin fa-2x text-success"></i>
+                                    <p class="mt-2 mb-0">微信支付</p>
+                                </label>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="d-block text-center p-3 border rounded cursor-pointer select-pay" data-method="alipay">
+                                    <i class="fab fa-alipay fa-2x text-blue"></i>
+                                    <p class="mt-2 mb-0">支付宝</p>
+                                </label>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="d-block text-center p-3 border rounded cursor-pointer select-pay" data-method="unionpay">
+                                    <i class="fas fa-credit-card fa-2x text-orange"></i>
+                                    <p class="mt-2 mb-0">银联支付</p>
+                                </label>
+                            </div>
+                        </div>
+                        <input type="hidden" id="pay_method" value="wechat">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-check">
+                            <input type="checkbox" class="form-check-input" id="use_medical_insurance">
+                            <span class="form-check-label">使用医保结算</span>
+                        </label>
+                    </div>
+                    <div id="insuranceSection" class="mb-3" style="display: none;">
+                        <label class="form-label">医保报销金额</label>
+                        <input type="number" class="form-control" id="medical_insurance_amount" placeholder="请输入医保报销金额">
+                        <small class="text-muted">医保最多报销80%</small>
+                    </div>
+                    <div class="mb-3 bg-light p-3 rounded">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>订单金额</span>
+                            <span id="order_amount">¥0.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>余额抵扣</span>
+                            <span id="balance_deduction">¥0.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>医保报销</span>
+                            <span id="insurance_amount">¥0.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between font-bold text-success">
+                            <span>应付金额</span>
+                            <span id="payable_amount">¥0.00</span>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-success" onclick="submitPayment()">确认支付</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 充值弹窗 -->
+<div class="modal fade" id="rechargeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">余额充值</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="rechargeForm">
+                    <div class="mb-3">
+                        <label class="form-label">充值账户</label>
+                        <input type="text" class="form-control" id="recharge_patient_name" readonly>
+                        <input type="hidden" id="recharge_patient_id">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">当前余额</label>
+                        <input type="text" class="form-control" id="recharge_current_balance" readonly>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">充值金额 <span class="text-danger">*</span></label>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <input type="number" class="form-control" id="recharge_amount" placeholder="请输入充值金额" min="1">
+                            </div>
+                            <div class="col-md-6">
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="btn btn-outline-secondary" onclick="setRechargeAmount(50)">50</button>
+                                    <button type="button" class="btn btn-outline-secondary" onclick="setRechargeAmount(100)">100</button>
+                                    <button type="button" class="btn btn-outline-secondary" onclick="setRechargeAmount(200)">200</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">支付方式 <span class="text-danger">*</span></label>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <label class="d-block text-center p-3 border rounded cursor-pointer select-pay" data-method="wechat">
+                                    <i class="fab fa-weixin fa-2x text-success"></i>
+                                    <p class="mt-2 mb-0">微信支付</p>
+                                </label>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="d-block text-center p-3 border rounded cursor-pointer select-pay" data-method="alipay">
+                                    <i class="fab fa-alipay fa-2x text-blue"></i>
+                                    <p class="mt-2 mb-0">支付宝</p>
+                                </label>
+                            </div>
+                        </div>
+                        <input type="hidden" id="recharge_pay_method" value="wechat">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-success" onclick="submitRecharge()">确认充值</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 支付结果弹窗 -->
+<div class="modal fade" id="payResultModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-body text-center py-5">
+                <div id="payResultIcon" class="mb-4">
+                    <i class="fas fa-check-circle text-success fa-4x"></i>
+                </div>
+                <h4 id="payResultTitle" class="text-success mb-2">支付成功</h4>
+                <p id="payResultMessage" class="text-muted"></p>
+                <div class="mt-4 text-left bg-light p-3 rounded">
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted">订单号</span>
+                        <span id="result_order_no"></span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted">交易号</span>
+                        <span id="result_transaction_id"></span>
+                    </div>
+                    <div class="d-flex justify-content-between font-bold text-success">
+                        <span>支付金额</span>
+                        <span id="result_amount"></span>
+                    </div>
+                    <div id="result_balance" style="display: none;">
+                        <div class="d-flex justify-content-between mt-2">
+                            <span class="text-muted">剩余余额</span>
+                            <span id="result_remaining_balance"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-success w-100" data-bs-dismiss="modal">确定</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% end %}
+
+{% block scripts %}
+<script>
+var currentPage = 1;
+var totalPages = 1;
+var payModal = null;
+var rechargeModal = null;
+var payResultModal = null;
+var currentOrderInfo = null;
+var isSubmittingPayment = false;
+
+document.addEventListener('DOMContentLoaded', function() {
+    payModal = new bootstrap.Modal(document.getElementById('payModal'));
+    rechargeModal = new bootstrap.Modal(document.getElementById('rechargeModal'));
+    payResultModal = new bootstrap.Modal(document.getElementById('payResultModal'));
+    loadPayments(1);
+    loadCurrentUserForRecharge();
+
+    var urlParams = new URLSearchParams(window.location.search);
+    var pendingOrderNo = urlParams.get('order_no');
+    if (pendingOrderNo) {
+        payPendingOrder(pendingOrderNo);
+        history.replaceState(null, '', '/payments');
+    }
+    
+    document.querySelectorAll('.select-pay').forEach(function(el) {
+        el.addEventListener('click', function() {
+            document.querySelectorAll('.select-pay').forEach(function(e) { e.classList.remove('selected'); });
+            el.classList.add('selected');
+            var modal = el.closest('.modal');
+            if (modal.id === 'payModal') {
+                document.getElementById('pay_method').value = el.dataset.method;
+            } else if (modal.id === 'rechargeModal') {
+                document.getElementById('recharge_pay_method').value = el.dataset.method;
+            }
+        });
+    });
+    
+    document.getElementById('use_medical_insurance').addEventListener('change', function() {
+        document.getElementById('insuranceSection').style.display = this.checked ? 'block' : 'none';
+        calculatePayable();
+    });
+    
+    document.getElementById('use_balance').addEventListener('change', function() {
+        calculatePayable();
+    });
+});
+
+function payPendingOrder(orderNo) {
+    openPayModal(orderNo);
+}
+
+function loadPayments(page) {
+    currentPage = page;
+    var status = document.getElementById('statusFilter').value;
+    var orderNo = document.getElementById('orderNoFilter').value;
+    var url = '/api/payments?page=' + page + '&limit=10';
+    if (status) url += '&status=' + status;
+    if (orderNo) url += '&order_no=' + orderNo;
+    fetch(url, { credentials: 'include' }).then(function(res) { return res.json(); }).then(function(data) {
+        var html = '';
+        var list = data.data || [];
+        if (list.length === 0) {
+            html = '<tr><td colspan="10" class="text-center text-muted py-4">暂无记录</td></tr>';
+        } else {
+            list.forEach(function(payment) {
+                var isPending = payment.status === 'pending_payment' || payment.is_pending;
+                var timeText = isPending
+                    ? (payment.pre_hold_expire_time ? '截止 ' + payment.pre_hold_expire_time : (payment.created_at || '-'))
+                    : (payment.created_at || '-');
+                var actionHtml = isPending
+                    ? '<button type="button" class="btn btn-success btn-sm" onclick="payPendingOrder(\'' + payment.order_no + '\')"><i class="fas fa-credit-card me-1"></i>立即支付</button>'
+                    : '-';
+                html += '<tr>' +
+                    '<td>' + (payment.order_no || '-') + '</td>' +
+                    '<td>' + (payment.patient_name || '-') + '</td>' +
+                    '<td>' + (isPending ? '-' : getPayMethodText(payment.pay_method)) + '</td>' +
+                    '<td>¥' + payment.total_amount.toFixed(2) + '</td>' +
+                    '<td>' + (isPending ? '-' : '¥' + payment.personal_amount.toFixed(2)) + '</td>' +
+                    '<td>' + (isPending ? '-' : '¥' + payment.insurance_amount.toFixed(2)) + '</td>' +
+                    '<td><span class="badge ' + getStatusBadge(payment.status) + '">' + getStatusText(payment.status) + '</span></td>' +
+                    '<td>' + (payment.transaction_id || '-') + '</td>' +
+                    '<td>' + timeText + '</td>' +
+                    '<td>' + actionHtml + '</td>' +
+                '</tr>';
+            });
+        }
+        document.getElementById('paymentTable').innerHTML = html;
+        totalPages = Math.ceil(data.total / 10) || 1;
+        renderPagination(page);
+    });
+}
+
+function getPayMethodText(method) {
+    var map = {
+        'wechat': '微信支付',
+        'alipay': '支付宝',
+        'unionpay': '银联支付',
+        'balance': '余额支付',
+        'insurance': '医保结算',
+        'unknown': '其他'
+    };
+    return map[method] || method || '-';
+}
+
+function getStatusBadge(status) {
+    var map = {
+        'pending_payment': 'bg-warning',
+        'completed': 'bg-success',
+        'refunded': 'bg-secondary'
+    };
+    return map[status] || 'bg-secondary';
+}
+
+function getStatusText(status) {
+    var map = {
+        'pending_payment': '待支付',
+        'completed': '已完成',
+        'refunded': '已退款'
+    };
+    return map[status] || status;
+}
+
+function renderPagination(page) {
+    var html = '';
+    html += '<li class="page-item ' + (page <= 1 ? 'disabled' : '') + '"><a class="page-link" href="javascript:void(0)" onclick="loadPayments(' + (page - 1) + ')">上一页</a></li>';
+    for (var i = 1; i <= totalPages; i++) {
+        html += '<li class="page-item ' + (i === page ? 'active' : '') + '"><a class="page-link" href="javascript:void(0)" onclick="loadPayments(' + i + ')">' + i + '</a></li>';
+    }
+    html += '<li class="page-item ' + (page >= totalPages ? 'disabled' : '') + '"><a class="page-link" href="javascript:void(0)" onclick="loadPayments(' + (page + 1) + ')">下一页</a></li>';
+    document.getElementById('pagination').innerHTML = html;
+}
+
+function loadCurrentUserForRecharge() {
+    fetch('/api/profile', { credentials: 'include' }).then(function(res) { return res.json(); }).then(function(data) {
+        if (data.code !== 0 || !data.data) {
+            alert('无法加载账户信息，请重新登录后再试');
+            return;
+        }
+        document.getElementById('recharge_patient_name').value = data.data.name || '';
+        loadPatientBalance();
+    }).catch(function() {
+        alert('无法加载账户信息，请稍后重试');
+    });
+}
+
+function openPayModal(orderNo) {
+    document.getElementById('payForm').reset();
+    document.getElementById('payId').value = '';
+    document.getElementById('pay_method').value = 'wechat';
+    document.getElementById('insuranceSection').style.display = 'none';
+    document.getElementById('use_medical_insurance').checked = false;
+    document.getElementById('use_balance').checked = false;
+    document.getElementById('orderInfoDiv').style.display = 'none';
+    document.getElementById('patient_balance').value = '';
+    document.getElementById('order_amount').textContent = '¥0.00';
+    document.getElementById('balance_deduction').textContent = '¥0.00';
+    document.getElementById('insurance_amount').textContent = '¥0.00';
+    document.getElementById('payable_amount').textContent = '¥0.00';
+    document.querySelectorAll('#payModal .select-pay').forEach(function(el) { el.classList.remove('selected'); });
+    document.querySelector('#payModal .select-pay[data-method="wechat"]').classList.add('selected');
+    currentOrderInfo = null;
+    if (orderNo) {
+        document.getElementById('order_no').value = orderNo;
+        checkOrderInfo();
+    }
+    payModal.show();
+}
+
+function openRechargeModal() {
+    document.getElementById('recharge_amount').value = '';
+    document.getElementById('recharge_pay_method').value = 'wechat';
+    document.getElementById('recharge_current_balance').value = '';
+    document.querySelectorAll('#rechargeModal .select-pay').forEach(function(el) { el.classList.remove('selected'); });
+    document.querySelector('#rechargeModal .select-pay[data-method="wechat"]').classList.add('selected');
+    loadCurrentUserForRecharge();
+    rechargeModal.show();
+}
+
+function setRechargeAmount(amount) {
+    document.getElementById('recharge_amount').value = amount;
+}
+
+function loadPatientBalance() {
+    fetch('/api/payments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ action: 'check_balance' })
+    }).then(function(res) { return res.json(); }).then(function(data) {
+        if (data.code === 0) {
+            document.getElementById('recharge_patient_id').value = data.data.patient_id;
+            document.getElementById('recharge_patient_name').value = data.data.patient_name || document.getElementById('recharge_patient_name').value;
+            document.getElementById('recharge_current_balance').value = '¥' + data.data.balance.toFixed(2);
+        } else {
+            document.getElementById('recharge_current_balance').value = '';
+            document.getElementById('recharge_patient_id').value = '';
+        }
+    }).catch(function() {
+        document.getElementById('recharge_current_balance').value = '';
+    });
+}
+
+function checkBalance() {
+    if (!currentOrderInfo || !currentOrderInfo.patient_id) {
+        alert('请先输入订单号');
+        return;
+    }
+    fetch('/api/payments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'check_balance', patient_id: currentOrderInfo.patient_id })
+    }).then(function(res) { return res.json(); }).then(function(data) {
+        if (data.code === 0) {
+            document.getElementById('patient_balance').value = '¥' + data.data.balance.toFixed(2);
+        }
+    });
+}
+
+function checkOrderInfo() {
+    var order_no = document.getElementById('order_no').value;
+    if (!order_no) {
+        document.getElementById('orderInfoDiv').style.display = 'none';
+        currentOrderInfo = null;
+        return;
+    }
+    fetch('/api/appointments?order_no=' + encodeURIComponent(order_no), { credentials: 'include' }).then(function(res) { return res.json(); }).then(function(data) {
+        if (data.code === 0 && data.data && data.data.list && data.data.list.length > 0) {
+            currentOrderInfo = data.data.list[0];
+            document.getElementById('info_patient').textContent = currentOrderInfo.patient_name || '-';
+            document.getElementById('info_doctor').textContent = currentOrderInfo.doctor_name || '-';
+            document.getElementById('info_time').textContent = (currentOrderInfo.appt_date || '') + ' ' + getSessionText(currentOrderInfo.session_type);
+            document.getElementById('info_amount').textContent = '¥' + (currentOrderInfo.amount || 0).toFixed(2);
+            document.getElementById('order_amount').textContent = '¥' + (currentOrderInfo.amount || 0).toFixed(2);
+            document.getElementById('orderInfoDiv').style.display = 'block';
+            checkBalance();
+            calculatePayable();
+        } else {
+            document.getElementById('orderInfoDiv').style.display = 'none';
+            currentOrderInfo = null;
+        }
+    });
+}
+
+function getSessionText(session) {
+    var map = { 'morning': '上午', 'afternoon': '下午', 'evening': '夜诊' };
+    return map[session] || session;
+}
+
+function calculatePayable() {
+    var orderAmount = parseFloat(document.getElementById('order_amount').textContent.replace('¥', '')) || 0;
+    var balance = parseFloat(document.getElementById('patient_balance').value.replace('¥', '')) || 0;
+    var insuranceAmount = 0;
+    var balanceDeduction = 0;
+    
+    if (document.getElementById('use_medical_insurance').checked) {
+        insuranceAmount = parseFloat(document.getElementById('medical_insurance_amount').value) || 0;
+        insuranceAmount = Math.min(insuranceAmount, orderAmount * 0.8);
+    }
+    
+    if (document.getElementById('use_balance').checked) {
+        balanceDeduction = Math.min(balance, orderAmount - insuranceAmount);
+    }
+    
+    var payableAmount = orderAmount - balanceDeduction - insuranceAmount;
+    
+    document.getElementById('balance_deduction').textContent = '¥' + balanceDeduction.toFixed(2);
+    document.getElementById('insurance_amount').textContent = '¥' + insuranceAmount.toFixed(2);
+    document.getElementById('payable_amount').textContent = '¥' + payableAmount.toFixed(2);
+    document.getElementById('medical_insurance_amount').value = insuranceAmount.toFixed(2);
+}
+
+function submitPayment() {
+    if (isSubmittingPayment) {
+        return;
+    }
+    calculatePayable();
+    var order_no = document.getElementById('order_no').value;
+    var pay_method = document.getElementById('pay_method').value;
+    var use_balance = document.getElementById('use_balance').checked;
+    var use_medical_insurance = document.getElementById('use_medical_insurance').checked;
+    var medical_insurance_amount = parseFloat(document.getElementById('medical_insurance_amount').value) || 0;
+    
+    if (!order_no) {
+        alert('请输入订单号');
+        return;
+    }
+    
+    isSubmittingPayment = true;
+    var payBtn = document.querySelector('#payModal .btn-success');
+    payBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 支付中...';
+    payBtn.disabled = true;
+    
+    fetch('/api/payments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            order_no: order_no,
+            pay_method: pay_method,
+            use_balance: use_balance,
+            use_medical_insurance: use_medical_insurance,
+            medical_insurance_amount: medical_insurance_amount
+        })
+    }).then(function(res) { return res.json().then(function(result) { return { result: result }; }); })
+    .then(function(payload) {
+        var result = payload.result;
+        isSubmittingPayment = false;
+        payBtn.innerHTML = '确认支付';
+        payBtn.disabled = false;
+        
+        if (result.code === 0) {
+            payModal.hide();
+            document.getElementById('payResultTitle').textContent = '支付成功';
+            document.getElementById('payResultMessage').textContent = result.message || '';
+            document.getElementById('result_order_no').textContent = result.data.order_no;
+            document.getElementById('result_transaction_id').textContent = result.data.transaction_id;
+            document.getElementById('result_amount').textContent = '¥' + result.data.total_amount.toFixed(2);
+            if (result.data.remaining_balance !== undefined) {
+                document.getElementById('result_balance').style.display = 'block';
+                document.getElementById('result_remaining_balance').textContent = '¥' + result.data.remaining_balance.toFixed(2);
+            } else {
+                document.getElementById('result_balance').style.display = 'none';
+            }
+            payResultModal.show();
+            document.getElementById('statusFilter').value = 'completed';
+            loadPayments(1);
+        } else {
+            alert(result.message || '支付失败，请稍后重试');
+        }
+    }).catch(function() {
+        isSubmittingPayment = false;
+        payBtn.innerHTML = '确认支付';
+        payBtn.disabled = false;
+        alert('网络异常，请刷新页面确认支付结果');
+    });
+}
+
+function submitRecharge() {
+    var amount = parseFloat(document.getElementById('recharge_amount').value) || 0;
+    var pay_method = document.getElementById('recharge_pay_method').value;
+    
+    if (amount <= 0) {
+        alert('请输入有效充值金额');
+        return;
+    }
+    
+    document.querySelector('#rechargeModal .btn-success').innerHTML = '<i class="fas fa-spinner fa-spin"></i> 充值中...';
+    document.querySelector('#rechargeModal .btn-success').disabled = true;
+    
+    fetch('/api/payments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+            action: 'recharge',
+            amount: amount,
+            pay_method: pay_method
+        })
+    }).then(function(res) { return res.json(); }).then(function(result) {
+        document.querySelector('#rechargeModal .btn-success').innerHTML = '确认充值';
+        document.querySelector('#rechargeModal .btn-success').disabled = false;
+        
+        if (result.code === 0) {
+            rechargeModal.hide();
+            document.getElementById('payResultTitle').textContent = '充值成功';
+            document.getElementById('payResultMessage').textContent = '充值金额：¥' + amount.toFixed(2);
+            document.getElementById('result_order_no').textContent = '-';
+            document.getElementById('result_transaction_id').textContent = result.data.transaction_id;
+            document.getElementById('result_amount').textContent = '¥' + amount.toFixed(2);
+            document.getElementById('result_balance').style.display = 'block';
+            document.getElementById('result_remaining_balance').textContent = '¥' + result.data.balance.toFixed(2);
+            payResultModal.show();
+            loadPayments(currentPage);
+        } else {
+            alert(result.message);
+        }
+    }).catch(function(err) {
+        document.querySelector('#rechargeModal .btn-success').innerHTML = '确认充值';
+        document.querySelector('#rechargeModal .btn-success').disabled = false;
+        alert('充值失败，请稍后重试');
+    });
+}
+</script>
+{% end %}

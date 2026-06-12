@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+
+{% block title %}数智大屏{% end %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="led-display text-center">
+            <div class="time-display" id="currentTime"></div>
+            <div class="date-display" id="currentDate"></div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <div class="led-display">
+            <div class="led-title mb-4 text-center"><i class="fas fa-bullhorn me-2"></i>医院门诊叫号系统</div>
+            <div class="row g-4">
+                <div class="col-lg-4">
+                    <div class="call-box text-center">
+                        <div class="led-subtitle mb-2">当前就诊</div>
+                        <div class="call-number" id="currentCallNumber">-</div>
+                        <div class="call-name" id="currentPatientName">等待中</div>
+                        <div class="call-doctor" id="currentDoctorName">-</div>
+                        <div class="call-room" id="currentRoom">-</div>
+                    </div>
+                    <div class="led-stat-grid mt-3">
+                        <div class="stat-box">
+                            <div class="stat-value" id="today_count">0</div>
+                            <div class="stat-label">今日就诊</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-value" id="waiting_count">0</div>
+                            <div class="stat-label">等待人数</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-8">
+                    <div class="led-title mb-3"><i class="fas fa-clock me-2"></i>等待队列</div>
+                    <div id="waitingPatients" class="led-waiting-list">
+                        <div class="text-center led-text-muted py-4">加载中...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% end %}
+
+{% block scripts %}
+<script>
+function loadData() {
+    fetch('/api/dashboard', { credentials: 'include' }).then(function(res) { return res.json(); }).then(function(data) {
+        if (data.code === 0) {
+            document.getElementById('today_count').textContent = data.data.today_stats.total || 0;
+            document.getElementById('waiting_count').textContent = data.data.waiting_patients.length;
+
+            if (data.data.current_patients.length > 0) {
+                var current = data.data.current_patients[0];
+                document.getElementById('currentCallNumber').textContent = current.queue_number || '-';
+                document.getElementById('currentPatientName').textContent = current.patient_name || '未知患者';
+                document.getElementById('currentDoctorName').textContent = current.doctor_name || '-';
+                document.getElementById('currentRoom').textContent = '诊室: ' + (current.room_number || '-');
+            } else {
+                document.getElementById('currentCallNumber').textContent = '-';
+                document.getElementById('currentPatientName').textContent = '等待中';
+                document.getElementById('currentDoctorName').textContent = '-';
+                document.getElementById('currentRoom').textContent = '-';
+            }
+
+            var waitingHtml = '';
+            if (data.data.waiting_patients.length > 0) {
+                data.data.waiting_patients.slice(0, 10).forEach(function(p, index) {
+                    waitingHtml += '<div class="waiting-item d-flex align-items-center">';
+                    waitingHtml += '<span class="waiting-number">' + (index + 1) + '</span>';
+                    waitingHtml += '<span class="waiting-name">' + (p.patient_name || '未知患者') + '</span>';
+                    waitingHtml += '<span class="ms-auto led-text-muted small">' + (p.doctor_name || '-') + '</span>';
+                    waitingHtml += '</div>';
+                });
+            } else {
+                waitingHtml = '<div class="text-center led-text-muted py-4">暂无等待就诊患者</div>';
+            }
+            document.getElementById('waitingPatients').innerHTML = waitingHtml;
+        }
+    }).catch(function(err) {
+        console.error('加载数据失败:', err);
+    });
+}
+
+function updateTime() {
+    var now = new Date();
+    document.getElementById('currentTime').textContent = now.toLocaleTimeString('zh-CN', {
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+    });
+    document.getElementById('currentDate').textContent = now.toLocaleDateString('zh-CN', {
+        year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short'
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadData();
+    updateTime();
+    setInterval(loadData, 30000);
+    setInterval(updateTime, 1000);
+});
+</script>
+{% end %}

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block page_title %}医院挂号预约系统{% end %}</title>
+    <link rel="stylesheet" href="/static/dist/bootstrap-5.3.8-dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/static/dist/fontawesome-free-5.15.4-web/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/theme.css">
+    {% block extra_head %}{% end %}
+</head>
+<body>
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+    <div class="container-fluid p-0">
+        <div class="row g-0">
+            <nav class="col-md-3 col-lg-2 sidebar collapse d-md-block" id="sidebarNav">
+                <div class="position-sticky pt-3 pb-4">
+                    <div class="sidebar-brand">
+                        <i class="fas fa-heartbeat"></i>智慧医疗系统
+                    </div>
+                    {% if current_user %}
+                    <p class="sidebar-user mb-0">
+                        {% if is_admin %}
+                        {{ current_user.name }}
+                        {% else %}
+                        <a href="/profile">{{ current_user.name }}</a>
+                        {% end %}
+                        · {% if is_admin %}管理员{% elif is_doctor %}医生{% else %}用户{% end %}
+                    </p>
+                    {% end %}
+                    <ul class="nav flex-column mt-2">
+                        {% if is_admin %}
+                        <li class="nav-item"><a class="nav-link" href="/dashboard"><i class="fas fa-chart-bar"></i>数智大屏</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/patients"><i class="fas fa-user-injured"></i>患者管理</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/doctors"><i class="fas fa-user-md"></i>医生管理</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/departments"><i class="fas fa-building"></i>科室管理</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/users"><i class="fas fa-users"></i>用户管理</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/logs"><i class="fas fa-file-alt"></i>操作日志</a></li>
+                        {% elif is_doctor %}
+                        <li class="nav-item"><a class="nav-link" href="/appointments"><i class="fas fa-calendar-check"></i>预约管理</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/schedules"><i class="fas fa-calendar-alt"></i>排班管理</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/records"><i class="fas fa-file-medical"></i>病历管理</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/ai_diagnosis"><i class="fas fa-brain"></i>数智诊断</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/profile"><i class="fas fa-user-circle"></i>个人中心</a></li>
+                        {% else %}
+                        <li class="nav-item"><a class="nav-link" href="/home"><i class="fas fa-home"></i>首页</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/appointment"><i class="fas fa-calendar-plus"></i>预约挂号</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/payments"><i class="fas fa-credit-card"></i>支付结算</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/digital_employee"><i class="fas fa-robot"></i>数字员工</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/profile"><i class="fas fa-user-circle"></i>个人中心</a></li>
+                        {% end %}
+                    </ul>
+                </div>
+            </nav>
+            <main class="col-md-9 ms-sm-auto col-lg-10 px-3 px-md-4 main-content">
+                <div class="page-header d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center">
+                    <h1 class="h2 mb-0">{% block title %}{% end %}</h1>
+                    <div class="btn-toolbar mb-2 mb-md-0">
+                        <div class="btn-group me-2">
+                            {% block toolbar %}{% end %}
+                        </div>
+                        <a href="/logout" class="btn btn-sm btn-outline-success">
+                            <i class="fas fa-sign-out-alt me-1"></i>退出登录
+                        </a>
+                    </div>
+                </div>
+                {% block content %}{% end %}
+            </main>
+        </div>
+    </div>
+    <button type="button" class="mobile-nav-toggle d-md-none" id="sidebarToggle" aria-label="打开菜单">
+        <i class="fas fa-bars"></i>
+    </button>
+    <script src="/static/dist/bootstrap-5.3.8-dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    document.addEventListener('DOMContentLoaded', function() {
+        var path = window.location.pathname;
+        document.querySelectorAll('.sidebar .nav-link').forEach(function(link) {
+            if (link.getAttribute('href') === path) {
+                link.classList.add('active');
+            }
+        });
+
+        var sidebar = document.getElementById('sidebarNav');
+        var backdrop = document.getElementById('sidebarBackdrop');
+        var toggle = document.getElementById('sidebarToggle');
+
+        function closeSidebar() {
+            sidebar.classList.remove('show');
+            backdrop.classList.remove('show');
+        }
+
+        if (toggle) {
+            toggle.addEventListener('click', function() {
+                sidebar.classList.toggle('show');
+                backdrop.classList.toggle('show');
+            });
+        }
+        if (backdrop) {
+            backdrop.addEventListener('click', closeSidebar);
+        }
+    });
+    </script>
+    {% block scripts %}{% end %}
+</body>
+</html>

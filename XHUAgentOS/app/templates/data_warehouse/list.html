@@ -1,0 +1,160 @@
+{% extends "../base.html" %}
+
+{% block style %}
+<style>
+    .layui-table-cell a {
+        display: inline !important;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 100%;
+    }
+</style>
+{% end %}
+
+{% block body %}
+<div class="admin-page">
+    <div class="page-header">
+        <div class="page-header-left">
+            <h1 class="page-title"><i class="fas fa-database"></i> 数据仓库</h1>
+            <p class="page-subtitle">采集数据存储与文章摘要查阅</p>
+        </div>
+    </div>
+    <div class="layui-card">
+        <div class="layui-card-body">
+            <table id="dataTable" lay-filter="dataTable"></table>
+        </div>
+    </div>
+</div>
+
+            <!-- 表格工具栏 -->
+            <script type="text/html" id="toolbarDemo">
+                <div class="layui-btn-container">
+                    <button class="layui-btn layui-btn-sm layui-btn-danger" lay-event="batchDel">
+                        <i class="layui-icon layui-icon-delete"></i> 批量删除
+                    </button>
+                <button class="layui-btn layui-btn-sm layui-bg-blue" lay-event="aiDeep">
+                    <i class="fas fa-spider"></i> AI深度采集
+                </button>
+                </div>
+            </script>
+
+            <!-- 数据表格 -->
+            <table id="dataTable" lay-filter="dataTable"></table>
+
+            <!-- 行工具栏 -->
+            <script type="text/html" id="barDemo">
+                <a class="layui-btn layui-btn-danger layui-btn-xs" lay-event="del">删除</a>
+            </script>
+        </div>
+    </div>
+</div>
+{% end %}
+
+{% block script %}
+<script>
+    var $ = layui.$;
+    var table = layui.table;
+    var layer = layui.layer;
+    var xsrf = '{{ handler.xsrf_token }}';
+
+    // 前端 URL 规范化：把百度/头条相对路径转为可点击的绝对 URL
+    function normalizeUrl(url) {
+        if (!url) return '#';
+        // 百度相对路径 → 补全域名
+        if (url.indexOf('/link?') === 0 || url.indexOf('/sf?') === 0) {
+            return 'https://www.baidu.com' + url;
+        }
+        // 头条跳转 → 递归解码
+        if (url.indexOf('toutiao.com/search/jump') > -1) {
+            var m = url.match(/[?&]url=([^&]+)/);
+            if (m) return normalizeUrl(decodeURIComponent(m[1]));
+        }
+        return url;
+    }
+
+    // 渲染表格
+    var tableIns = table.render({
+        elem: '#dataTable',
+        url: '/api/data_warehouse',
+        toolbar: '#toolbarDemo',
+        defaultToolbar: ['filter', 'exports'],
+        page: true,
+        limit: 20,
+        cols: [[
+            {type: 'checkbox', fixed: 'left'},
+            {field: 'id', title: 'ID', width: 80, sort: true},
+            {field: 'source_name', title: '采集来源', width: 120},
+            {field: 'keyword', title: '搜索关键词', width: 120},
+            {field: 'title', title: '文章标题', width: 250, templet: function(d){
+                return '<a href="'+normalizeUrl(d.url)+'" target="_blank" style="color:var(--accent-text);">'+d.title+'</a>';
+            }},
+            {field: 'summary', title: '内容摘要', width: 260},
+            {field: 'create_at', title: '采集时间', width: 160, sort: true},
+            {fixed: 'right', title: '操作', toolbar: '#barDemo', width: 100}
+        ]]
+    });
+
+    // 头部工具栏事件
+    table.on('toolbar(dataTable)', function(obj){
+        var checkStatus = table.checkStatus(obj.config.id);
+        var data = checkStatus.data;
+        
+        switch(obj.event){
+            case 'batchDel':
+                if(data.length === 0){
+                    layer.msg('请至少选择一行数据');
+                    return;
+                }
+                layer.confirm('确定要删除选中的 ' + data.length + ' 条数据吗？', function(index){
+                    var ids = data.map(function(item){ return item.id; }).join(',');
+                    $.post('/api/data_warehouse', {
+                        action: 'batch_delete',
+                        ids: ids,
+                        _xsrf: xsrf
+                    }, function(res){
+                        if(res.code === 0){
+                            layer.msg('批量删除成功');
+                            tableIns.reload();
+                        } else {
+                            layer.msg(res.msg, {icon: 2});
+                        }
+                    }, 'json');
+                    layer.close(index);
+                });
+                break;
+            case 'aiDeep':
+                if(data.length === 0){
+                    // 跳转到深度采集页面
+                    window.location.href = '/deep_collect/list';
+                    return;
+                }
+                // 带选中数据跳转到深度采集
+                window.location.href = '/deep_collect/list';
+                break;
+        }
+    });
+
+    // 行工具事件
+    table.on('tool(dataTable)', function(obj){
+        var data = obj.data;
+        if(obj.event === 'del'){
+            layer.confirm('确定要删除该条数据吗？', function(index){
+                $.post('/api/data_warehouse', {
+                    action: 'delete',
+                    id: data.id,
+                    _xsrf: xsrf
+                }, function(res){
+                    if(res.code === 0){
+                        obj.del();
+                        layer.msg('删除成功');
+                    } else {
+                        layer.msg(res.msg, {icon: 2});
+                    }
+                }, 'json');
+                layer.close(index);
+            });
+        }
+    });
+</script>
+{% end %}

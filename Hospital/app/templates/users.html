@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+
+{% block title %}用户管理{% end %}
+
+{% block toolbar %}
+<button class="btn btn-sm btn-primary" onclick="openAddModal()">
+    <i class="fas fa-plus"></i> 添加用户
+</button>
+{% end %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">用户列表</div>
+    <div class="card-body">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>用户名</th>
+                    <th>姓名</th>
+                    <th>联系电话</th>
+                    <th>角色</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="userTable">
+            </tbody>
+        </table>
+        <nav aria-label="Page navigation">
+            <ul class="pagination justify-content-center" id="pagination">
+            </ul>
+        </nav>
+    </div>
+</div>
+
+<div class="modal fade" id="userModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalTitle">添加用户</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="userForm">
+                    <input type="hidden" id="userId">
+                    <div class="mb-3">
+                        <label class="form-label">用户名</label>
+                        <input type="text" class="form-control" id="username" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">密码</label>
+                        <input type="password" class="form-control" id="password">
+                        <small class="text-muted">编辑时留空则保持原密码</small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">姓名</label>
+                        <input type="text" class="form-control" id="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">联系电话</label>
+                        <input type="tel" class="form-control" id="phone">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">角色</label>
+                        <select class="form-select" id="role_id">
+                            <option value="1">管理员</option>
+                            <option value="2">普通用户</option>
+                            <option value="3">医生</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="saveUser()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% end %}
+
+{% block scripts %}
+<script>
+var currentPage = 1;
+var totalPages = 1;
+var userModal = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    userModal = new bootstrap.Modal(document.getElementById('userModal'));
+    loadUsers(1);
+});
+
+function loadUsers(page) {
+    currentPage = page;
+    fetch('/api/users?page=' + page + '&limit=10').then(function(res) { return res.json(); }).then(function(data) {
+        var html = '';
+        data.data.list.forEach(function(user) {
+            html += '<tr>' +
+                '<td>' + user.id + '</td>' +
+                '<td>' + user.username + '</td>' +
+                '<td>' + user.name + '</td>' +
+                '<td>' + (user.phone || '-') + '</td>' +
+                '<td><span class="badge ' + getRoleBadgeClass(user.role_name) + '">' + getRoleText(user.role_name) + '</span></td>' +
+                '<td>' +
+                    '<button class="btn btn-sm btn-primary me-1" onclick="openEditModal(' + user.id + ')">编辑</button>' +
+                    '<button class="btn btn-sm btn-danger" onclick="deleteUser(' + user.id + ')">删除</button>' +
+                '</td>' +
+            '</tr>';
+        });
+        document.getElementById('userTable').innerHTML = html;
+        totalPages = Math.ceil(data.data.total / 10) || 1;
+        renderPagination(page);
+    });
+}
+
+function getRoleText(role) {
+    var map = { 'admin': '管理员', 'user': '普通用户', 'doctor': '医生' };
+    return map[role] || role;
+}
+
+function getRoleBadgeClass(role) {
+    var map = { 'admin': 'bg-danger', 'user': 'bg-secondary', 'doctor': 'bg-primary' };
+    return map[role] || 'bg-secondary';
+}
+
+function renderPagination(page) {
+    var html = '';
+    html += '<li class="page-item ' + (page <= 1 ? 'disabled' : '') + '"><a class="page-link" href="javascript:void(0)" onclick="loadUsers(' + (page - 1) + ')">上一页</a></li>';
+    for (var i = 1; i <= totalPages; i++) {
+        html += '<li class="page-item ' + (i === page ? 'active' : '') + '"><a class="page-link" href="javascript:void(0)" onclick="loadUsers(' + i + ')">' + i + '</a></li>';
+    }
+    html += '<li class="page-item ' + (page >= totalPages ? 'disabled' : '') + '"><a class="page-link" href="javascript:void(0)" onclick="loadUsers(' + (page + 1) + ')">下一页</a></li>';
+    document.getElementById('pagination').innerHTML = html;
+}
+
+function openAddModal() {
+    document.getElementById('modalTitle').textContent = '添加用户';
+    document.getElementById('userForm').reset();
+    document.getElementById('userId').value = '';
+    userModal.show();
+}
+
+function openEditModal(id) {
+    fetch('/api/users/' + id).then(function(res) { return res.json(); }).then(function(data) {
+        document.getElementById('modalTitle').textContent = '编辑用户';
+        document.getElementById('userId').value = data.data.id;
+        document.getElementById('username').value = data.data.username;
+        document.getElementById('password').value = '';
+        document.getElementById('name').value = data.data.name;
+        document.getElementById('phone').value = data.data.phone || '';
+        document.getElementById('role_id').value = data.data.role_id;
+        userModal.show();
+    });
+}
+
+function saveUser() {
+    var id = document.getElementById('userId').value;
+    var data = {
+        username: document.getElementById('username').value,
+        name: document.getElementById('name').value,
+        phone: document.getElementById('phone').value,
+        role_id: document.getElementById('role_id').value
+    };
+    
+    var password = document.getElementById('password').value;
+    if (password) {
+        data.password = password;
+    }
+    
+    var method = id ? 'PUT' : 'POST';
+    var url = id ? '/api/users/' + id : '/api/users';
+    
+    fetch(url, {
+        method: method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    }).then(function(res) { return res.json(); }).then(function(result) {
+        if (result.code === 0) {
+            userModal.hide();
+            loadUsers(currentPage);
+        } else {
+            alert(result.message);
+        }
+    });
+}
+
+function deleteUser(id) {
+    if (confirm('确定要删除该用户吗？')) {
+        fetch('/api/users/' + id, { method: 'DELETE' }).then(function(res) { return res.json(); }).then(function(result) {
+            if (result.code === 0) {
+                loadUsers(currentPage);
+            } else {
+                alert(result.message);
+            }
+        });
+    }
+}
+</script>
+{% end %}

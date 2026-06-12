@@ -1,0 +1,155 @@
+{% extends "../base.html" %}
+{% block style %}
+<style>
+    .skill-checkbox-area { padding: 8px; border: 1px solid #e5e7eb; border-radius: 8px; max-height: 260px; overflow-y: auto; background: #f9fafb; }
+    .skill-checkbox-area .layui-form-checkbox { margin-right: 0; margin-bottom: 4px; display: block; padding: 6px 10px; border-radius: 6px; }
+    .skill-checkbox-area .layui-form-checkbox:hover { background: #f0f4ff; }
+    .skill-checkbox-area .skill-name { font-weight: 500; font-size: 13px; }
+    .skill-checkbox-area .skill-desc { font-size: 11px; color: #999; margin-left: 20px; display: block; line-height: 1.4; }
+    .skill-tag { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 600; margin-left: 6px; vertical-align: middle; }
+    .skill-tag-fc { background: #d4efdf; color: #1e8449; }
+    .skill-tag-api { background: #fdebd0; color: #b9770e; }
+    .skill-tag-md { background: #d6eaf8; color: #2471a3; }
+    .skill-empty-tip { color: #999; font-size: 13px; text-align: center; padding: 20px 0; }
+    .skill-empty-tip a { color: #5b8def; text-decoration: underline; }
+</style>
+{% end %}
+
+{% block body %}
+<div class="admin-page">
+    <div class="page-header">
+        <div class="page-header-left">
+            <h1 class="page-title"><i class="fas fa-robot"></i> 数字员工</h1>
+            <p class="page-subtitle">配置AI数字员工的角色、模型和技能绑定</p>
+        </div>
+    </div>
+    <div class="layui-card">
+        <div class="layui-card-body">
+            <table id="dataTable" lay-filter="dataTable"></table>
+        </div>
+    </div>
+</div>
+<script type="text/html" id="toolbarDemo">
+    <div class="layui-btn-container">
+        <button class="layui-btn layui-btn-sm layui-btn-normal" lay-event="add"><i class="layui-icon layui-icon-add-1"></i> 新增员工</button>
+        <button class="layui-btn layui-btn-sm layui-btn-danger" lay-event="batchDel"><i class="layui-icon layui-icon-delete"></i> 批量删除</button>
+    </div>
+</script>
+<script type="text/html" id="barDemo">
+    <a class="layui-btn layui-btn-xs layui-btn-warm" lay-event="edit">编辑</a>
+    <a class="layui-btn layui-btn-danger layui-btn-xs" lay-event="del">删除</a>
+</script>
+<script type="text/html" id="formTpl">
+    <div class="admin-layer-content">
+        <form class="layui-form admin-form-container" lay-filter="dataForm">
+            <input type="hidden" name="id"><input type="hidden" name="action" id="formAction"><input type="hidden" name="_xsrf" value="{{ handler.xsrf_token }}">
+            <div class="layui-form-item"><label class="layui-form-label">员工名称</label><div class="layui-input-block"><input type="text" name="name" required class="layui-input"></div></div>
+            <div class="layui-form-item"><label class="layui-form-label">角色描述</label><div class="layui-input-block"><textarea name="role_desc" class="layui-textarea" rows="2" placeholder="如：数据分析专家"></textarea></div></div>
+            <div class="layui-form-item"><label class="layui-form-label">绑定模型</label><div class="layui-input-block"><select name="model_engine_id" id="modelSelect"><option value="">未绑定</option></select></div></div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">绑定技能</label>
+                <div class="layui-input-block">
+                    <div class="skill-checkbox-area" id="skillCheckboxArea">
+                        <div class="skill-empty-tip">加载中...</div>
+                    </div>
+                    <div class="layui-form-mid layui-word-aux" style="margin-top:4px;">勾选要绑定的技能，可多选</div>
+                </div>
+            </div>
+            <div class="layui-form-item"><label class="layui-form-label">状态</label><div class="layui-input-block"><select name="is_active"><option value="1">启用</option><option value="0">停用</option></select></div></div>
+            <button class="layui-hide" lay-submit lay-filter="saveData" id="realSaveBtn"></button>
+        </form>
+    </div>
+    <div class="admin-layer-footer">
+        <button class="layui-btn layui-btn-normal layui-btn-sm" onclick="document.getElementById('realSaveBtn').click()">确定</button>
+        <button class="layui-btn layui-btn-primary layui-btn-sm" onclick="layer.closeAll('page')">取消</button>
+    </div>
+</script>
+{% end %}
+
+{% block script %}
+<script>
+layui.use(['table','form','layer','jquery'],function(){
+    var table=layui.table,form=layui.form,layer=layui.layer,$=layui.jquery,xsrf='{{ handler.xsrf_token }}';
+    var allSkills = []; // 缓存所有技能数据
+    table.render({elem:'#dataTable',url:'/api/digital_employee',toolbar:'#toolbarDemo',page:{limit:20},defaultToolbar:['filter'],cols:[[{type:'checkbox'},{field:'id',title:'ID',width:70},{field:'name',title:'员工名称',width:150},{field:'role_desc',title:'角色描述',width:200},{field:'model_name',title:'绑定模型',width:140},{field:'skill_names',title:'绑定技能',width:180},{field:'is_active',title:'状态',width:80,templet:function(d){return d.is_active==1?'<span class="layui-badge layui-bg-blue">启用</span>':'<span class="layui-badge">停用</span>';}},{field:'create_at',title:'创建时间',width:170},{fixed:'right',title:'操作',toolbar:'#barDemo',width:160}]]});
+    table.on('toolbar(dataTable)',function(obj){if(obj.event==='add')openForm('add',{});else if(obj.event==='batchDel'){var d=table.checkStatus(obj.config.id).data;if(!d.length)return layer.msg('请选择记录');layer.confirm('确定删除'+d.length+'条？',function(i){$.post('/api/digital_employee',{action:'batch_delete',ids:d.map(function(x){return x.id}).join(','),_xsrf:xsrf},function(r){layer.close(i);layer.msg(r.msg,{icon:r.code===0?1:2});table.reload('dataTable');},'json');});}});
+    table.on('tool(dataTable)',function(obj){if(obj.event==='del'){layer.confirm('确定删除？',function(i){$.post('/api/digital_employee',{action:'delete',id:obj.data.id,_xsrf:xsrf},function(r){layer.close(i);if(r.code===0){obj.del();layer.msg(r.msg,{icon:1});}else layer.msg(r.msg,{icon:2});},'json');});}else if(obj.event==='edit')openForm('edit',obj.data);});
+
+    // 渲染技能复选框
+    function renderSkillCheckboxes(selectedIds){
+        var area = $('#skillCheckboxArea');
+        area.empty();
+        if(!allSkills.length){
+            area.html('<div class="skill-empty-tip">暂无可用的技能<br>请先在<a href="/skill/list" target="_blank">技能管理</a>中添加技能</div>');
+            form.render('checkbox');
+            return;
+        }
+        var tagClass = {function_call:'skill-tag-api', 'skill.md':'skill-tag-md'};
+        var tagText = {function_call:'API', 'skill.md':'MD'};
+
+        $.each(allSkills,function(i,sk){
+            var checked = selectedIds.indexOf(String(sk.id)) >= 0 ? 'checked' : '';
+            var tagCls = tagClass[sk.skill_type] || '';
+            var tagTxt = tagText[sk.skill_type] || '';
+            var desc = sk.description ? sk.description.substring(0, 50) : '';
+            var titleText = sk.name + ' [' + tagTxt + '] - ' + desc;
+            area.append(
+                '<input type="checkbox" name="skill_ids" value="'+sk.id+'" '+
+                'title="<span class=\'skill-name\'>'+sk.name+'<span class=\'skill-tag '+tagCls+'\'>'+tagTxt+'</span></span>'+
+                '<span class=\'skill-desc\'>'+desc+'</span>" '+
+                'lay-skin="primary" '+checked+' lay-filter="skillChk">'
+            );
+        });
+        form.render('checkbox');
+    }
+
+    function openForm(act,data){
+        layer.open({type:1,title:act==='add'?'新增员工':'编辑员工',area:['600px','560px'],content:$('#formTpl').html(),success:function(layero,idx){
+            $('#formAction').val(act);
+            // 加载模型列表
+            $.get('/api/model_engine',function(res){
+                var sel=$('#modelSelect');sel.empty().append('<option value="">未绑定</option>');
+                if(res.code===0)$.each(res.data,function(i,item){sel.append('<option value="'+item.id+'">'+item.name+'</option>');});
+                form.render('select');
+                if(act==='edit'){
+                    form.val('dataForm',{name:data.name,role_desc:data.role_desc,model_engine_id:data.model_engine_id,is_active:data.is_active});
+                }
+            },'json');
+            // 加载技能列表并渲染复选框
+            $.get('/api/digital_employee?action=skills',function(res){
+                if(res.code===0) allSkills = res.data||[];
+                var selectedIds = [];
+                if(act==='edit' && data.skill_ids){
+                    selectedIds = String(data.skill_ids).split(',').map(function(s){return s.trim();}).filter(Boolean);
+                }
+                renderSkillCheckboxes(selectedIds);
+            },'json');
+
+            // 保存提交
+            form.on('submit(saveData)',function(fd){
+                // 收集选中的技能ID
+                var checkedSkills = [];
+                $('#skillCheckboxArea input[name="skill_ids"]:checked').each(function(){
+                    checkedSkills.push($(this).val());
+                });
+                var postData = {
+                    action: fd.field.action,
+                    id: fd.field.id,
+                    name: fd.field.name,
+                    role_desc: fd.field.role_desc,
+                    model_engine_id: fd.field.model_engine_id,
+                    skill_ids: checkedSkills.join(','),
+                    is_active: fd.field.is_active,
+                    _xsrf: fd.field._xsrf
+                };
+                $.post('/api/digital_employee',postData,function(r){
+                    if(r.code===0){layer.close(idx);layer.msg(r.msg,{icon:1});table.reload('dataTable');}
+                    else layer.msg(r.msg,{icon:2});
+                },'json');
+                return false;
+            });
+        }});
+    }
+});
+</script>
+{% end %}

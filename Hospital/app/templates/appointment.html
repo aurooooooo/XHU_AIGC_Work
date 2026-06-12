@@ -1,0 +1,291 @@
+{% extends "base.html" %}
+
+{% block title %}预约挂号{% end %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <div class="card mb-4">
+            <div class="card-header">预约挂号</div>
+            <div class="card-body">
+                <form id="appointmentForm">
+                    <div class="mb-3">
+                        <label class="form-label">选择科室</label>
+                        <select class="form-select" id="department_id" onchange="loadDoctors()" required>
+                            <option value="">请选择科室</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">选择医生</label>
+                        <select class="form-select" id="doctor_id" onchange="loadSchedules()" required>
+                            <option value="">请选择医生</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">就诊日期和时段</label>
+                        <div class="text-muted mb-2">
+                            <span class="badge bg-success me-2"><i class="fas fa-circle text-xs"></i> 有号</span>
+                            <span class="badge bg-danger me-2"><i class="fas fa-circle text-xs"></i> 已满</span>
+                            <span class="badge bg-secondary"><i class="fas fa-circle text-xs"></i> 停诊</span>
+                        </div>
+                        <div id="scheduleList" class="scroll-area-md">
+                            <div class="text-center text-muted py-4">请先选择医生</div>
+                        </div>
+                        <input type="hidden" id="schedule_id" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">病情描述</label>
+                        <textarea class="form-control" id="symptom_desc" rows="3"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">挂号费</label>
+                        <input type="text" class="form-control" id="fee_display" readonly>
+                        <input type="hidden" id="fee" value="0">
+                    </div>
+                    <button type="button" class="btn btn-primary" onclick="submitAppointment()">提交预约</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">预约须知</div>
+            <div class="card-body">
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item">请提前预约，避免现场排队</li>
+                    <li class="list-group-item">预约后请在15分钟内完成支付</li>
+                    <li class="list-group-item">如需取消，请提前24小时操作</li>
+                    <li class="list-group-item">就诊当日请携带身份证和医保卡</li>
+                    <li class="list-group-item">请按预约时段提前15分钟到院</li>
+                </ul>
+            </div>
+        </div>
+        <!-- 大字体/高对比度模式切换 -->
+        <div class="card mt-4">
+            <div class="card-header">显示设置</div>
+            <div class="card-body">
+                <div class="form-check mb-2">
+                    <input type="checkbox" class="form-check-input" id="largeFontMode" onchange="toggleLargeFont()">
+                    <label class="form-check-label" for="largeFontMode">大字体模式</label>
+                </div>
+                <div class="form-check">
+                    <input type="checkbox" class="form-check-input" id="highContrastMode" onchange="toggleHighContrast()">
+                    <label class="form-check-label" for="highContrastMode">高对比度模式</label>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% end %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    loadDepartments();
+    // 恢复用户设置
+    if (localStorage.getItem('largeFontMode') === 'true') {
+        document.getElementById('largeFontMode').checked = true;
+        toggleLargeFont();
+    }
+    if (localStorage.getItem('highContrastMode') === 'true') {
+        document.getElementById('highContrastMode').checked = true;
+        toggleHighContrast();
+    }
+});
+
+function loadDepartments() {
+    fetch('/api/departments').then(function(res) { return res.json(); }).then(function(data) {
+        var html = '<option value="">请选择科室</option>';
+        data.data.forEach(function(dept) {
+            html += '<option value="' + dept.id + '">' + dept.name + '</option>';
+        });
+        document.getElementById('department_id').innerHTML = html;
+    });
+}
+
+function loadDoctors() {
+    var deptId = document.getElementById('department_id').value;
+    document.getElementById('doctor_id').innerHTML = '<option value="">请选择医生</option>';
+    document.getElementById('scheduleList').innerHTML = '<div class="text-center text-muted py-4">请先选择医生</div>';
+    document.getElementById('schedule_id').value = '';
+    document.getElementById('fee_display').value = '';
+    document.getElementById('fee').value = '0';
+    if (!deptId) return;
+    fetch('/api/doctors?department_id=' + deptId).then(function(res) { return res.json(); }).then(function(data) {
+        var html = '<option value="">请选择医生</option>';
+        data.data.list.forEach(function(doctor) {
+            html += '<option value="' + doctor.id + '" data-fee="' + doctor.fee + '">' + doctor.name + ' - ' + doctor.title + '</option>';
+        });
+        document.getElementById('doctor_id').innerHTML = html;
+    });
+}
+
+function loadSchedules() {
+    var doctorId = document.getElementById('doctor_id').value;
+    document.getElementById('scheduleList').innerHTML = '<div class="text-center text-muted py-4">加载中...</div>';
+    document.getElementById('schedule_id').value = '';
+    document.getElementById('fee_display').value = '';
+    document.getElementById('fee').value = '0';
+    if (!doctorId) return;
+    
+    var select = document.getElementById('doctor_id');
+    var option = select.options[select.selectedIndex];
+    var fee = option.getAttribute('data-fee') || '0';
+    document.getElementById('fee_display').value = '¥' + fee;
+    document.getElementById('fee').value = fee;
+    
+    fetch('/api/schedules?doctor_id=' + doctorId).then(function(res) { return res.json(); }).then(function(data) {
+        var html = '';
+        var availableCount = 0;
+        var fullCount = 0;
+        
+        data.data.forEach(function(schedule) {
+            var statusClass = 'status-available';
+            var statusText = '有号';
+            var slotsLeft = schedule.max_num - schedule.current_num;
+            
+            if (schedule.status === 'stopped') {
+                statusClass = 'status-stopped';
+                statusText = '停诊';
+            } else if (schedule.current_num >= schedule.max_num) {
+                statusClass = 'status-full';
+                statusText = '已满';
+                fullCount++;
+            } else {
+                availableCount++;
+            }
+            
+            html += '<div class="schedule-item ' + statusClass + '" ';
+            if (statusClass !== 'status-full' && statusClass !== 'status-stopped') {
+                html += 'onclick="selectSchedule(' + schedule.id + ', this)"';
+            }
+            html += '>';
+            html += '<div class="d-flex justify-content-between align-items-center">';
+            html += '<div>';
+            html += '<strong>' + schedule.work_date + ' ' + getSessionText(schedule.session_type) + '</strong>';
+            html += '<div class="text-sm mt-1">' + schedule.start_time + ' - ' + schedule.end_time + '</div>';
+            html += '</div>';
+            html += '<div class="text-right">';
+            html += '<span class="badge ' + getStatusBadgeClass(statusClass) + '">' + statusText + '</span>';
+            if (statusClass === 'status-available') {
+                html += '<div class="text-sm mt-1">剩余 ' + slotsLeft + ' 号</div>';
+            }
+            html += '</div>';
+            html += '</div>';
+            html += '</div>';
+        });
+        
+        // 如果所有时段都已满，提示用户选择其他时间段
+        if (fullCount > 0 && availableCount === 0) {
+            html += '<div class="alert alert-warning mt-3">';
+            html += '<strong>提示：</strong>该医生当前选择日期的号源已全部约满，请选择其他日期或医生。';
+            html += '</div>';
+        }
+        
+        document.getElementById('scheduleList').innerHTML = html;
+    });
+}
+
+function getSessionText(session) {
+    var map = { 'morning': '上午', 'afternoon': '下午', 'evening': '夜诊' };
+    return map[session] || session;
+}
+
+function getStatusBadgeClass(statusClass) {
+    if (statusClass === 'status-available') return 'bg-success';
+    if (statusClass === 'status-full') return 'bg-danger';
+    return 'bg-secondary';
+}
+
+function selectSchedule(scheduleId, element) {
+    document.querySelectorAll('.schedule-item').forEach(function(el) {
+        el.classList.remove('selected');
+    });
+    element.classList.add('selected');
+    document.getElementById('schedule_id').value = scheduleId;
+}
+
+var isSubmittingAppointment = false;
+
+function submitAppointment() {
+    if (isSubmittingAppointment) {
+        return;
+    }
+    var data = {
+        doctor_id: document.getElementById('doctor_id').value,
+        schedule_id: document.getElementById('schedule_id').value,
+        symptom_desc: document.getElementById('symptom_desc').value,
+        fee: document.getElementById('fee').value
+    };
+    
+    if (!data.doctor_id) {
+        alert('请选择医生');
+        return;
+    }
+    
+    if (!data.schedule_id) {
+        alert('请选择就诊时段（绿色表示有号）');
+        return;
+    }
+    
+    isSubmittingAppointment = true;
+    var submitBtn = document.querySelector('#appointmentForm .btn-primary');
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = '提交中...';
+    }
+
+    fetch('/api/appointments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    }).then(function(res) { return res.json(); }).then(function(result) {
+        if (result.code === 0) {
+            var orderNo = result.data && result.data.order_no ? result.data.order_no : '';
+            alert('预约成功！请尽快完成支付。');
+            window.location.href = orderNo ? '/payments?order_no=' + encodeURIComponent(orderNo) : '/payments';
+        } else {
+            isSubmittingAppointment = false;
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = '提交预约';
+            }
+            alert(result.message);
+        }
+    }).catch(function() {
+        isSubmittingAppointment = false;
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = '提交预约';
+        }
+        alert('预约失败，请稍后重试');
+    });
+}
+
+function toggleLargeFont() {
+    var enabled = document.getElementById('largeFontMode').checked;
+    localStorage.setItem('largeFontMode', enabled);
+    
+    if (enabled) {
+        document.body.classList.add('large-font');
+        document.body.style.fontSize = '110%';
+    } else {
+        document.body.classList.remove('large-font');
+        document.body.style.fontSize = '100%';
+    }
+}
+
+function toggleHighContrast() {
+    var enabled = document.getElementById('highContrastMode').checked;
+    localStorage.setItem('highContrastMode', enabled);
+    
+    if (enabled) {
+        document.body.style.filter = 'contrast(1.2)';
+        document.body.style.backgroundColor = '#fff';
+    } else {
+        document.body.style.filter = 'contrast(1)';
+        document.body.style.backgroundColor = '';
+    }
+}
+</script>
+{% end %}

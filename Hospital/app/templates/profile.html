@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+
+{% block title %}个人中心{% end %}
+
+{% block content %}
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card mb-4">
+            <div class="card-header"><i class="fas fa-user-circle me-2"></i>基本信息</div>
+            <div class="card-body">
+                <form id="profileForm">
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">用户名 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="username" required>
+                            <div class="form-text">可修改登录用户名</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">账号类型</label>
+                            <input type="text" class="form-control" id="role_name" readonly>
+                        </div>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">真实姓名</label>
+                            <input type="text" class="form-control" id="name" readonly>
+                            <div class="form-text">注册时填写，不可修改</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">联系电话</label>
+                            <input type="tel" class="form-control" id="phone" readonly>
+                        </div>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">注册时间</label>
+                            <input type="text" class="form-control" id="created_at" readonly>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">最近更新</label>
+                            <input type="text" class="form-control" id="updated_at" readonly>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-primary" onclick="saveProfile()">
+                        <i class="fas fa-save"></i> 保存用户名
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header"><i class="fas fa-lock me-2"></i>修改密码</div>
+            <div class="card-body">
+                <form id="passwordForm">
+                    <div class="mb-3">
+                        <label class="form-label">原密码</label>
+                        <input type="password" class="form-control" id="old_password" placeholder="请输入原密码">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">新密码</label>
+                        <input type="password" class="form-control" id="password" placeholder="至少6位">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">确认新密码</label>
+                        <input type="password" class="form-control" id="confirm_password" placeholder="再次输入新密码">
+                    </div>
+                    <button type="button" class="btn btn-outline-success" onclick="changePassword()">
+                        <i class="fas fa-key"></i> 修改密码
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card profile-card">
+            <div class="card-body text-center py-5">
+                <div class="profile-avatar-wrap">
+                    <i class="fas fa-user"></i>
+                </div>
+                <h5 class="text-brand mb-1" id="displayName">-</h5>
+                <p class="text-muted mb-0" id="displayUsername">-</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% end %}
+
+{% block scripts %}
+<script>
+function formatTime(value) {
+    if (!value) return '-';
+    return String(value).replace('T', ' ').substring(0, 19);
+}
+
+function getRoleText(roleName) {
+    var map = { admin: '管理员', user: '普通用户', doctor: '医生' };
+    return map[roleName] || '普通用户';
+}
+
+function loadProfile() {
+    fetch('/api/profile', { credentials: 'include' })
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+            if (data.code !== 0) {
+                alert(data.message || '加载失败');
+                return;
+            }
+            var user = data.data;
+            document.getElementById('username').value = user.username || '';
+            document.getElementById('role_name').value = getRoleText(user.role_name);
+            document.getElementById('name').value = user.name || '';
+            document.getElementById('phone').value = user.phone || '';
+            document.getElementById('created_at').value = formatTime(user.created_at);
+            document.getElementById('updated_at').value = formatTime(user.updated_at);
+            document.getElementById('displayName').textContent = user.name || user.username;
+            document.getElementById('displayUsername').textContent = user.username || '';
+        });
+}
+
+function saveProfile() {
+    var username = document.getElementById('username').value.trim();
+    if (!username) {
+        alert('请填写用户名');
+        return;
+    }
+    fetch('/api/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ username: username })
+    }).then(function(res) { return res.json(); }).then(function(data) {
+        alert(data.message || (data.code === 0 ? '保存成功' : '保存失败'));
+        if (data.code === 0) {
+            loadProfile();
+        }
+    });
+}
+
+function changePassword() {
+    var oldPassword = document.getElementById('old_password').value;
+    var password = document.getElementById('password').value;
+    var confirmPassword = document.getElementById('confirm_password').value;
+
+    if (!oldPassword || !password) {
+        alert('请填写原密码和新密码');
+        return;
+    }
+    if (password.length < 6) {
+        alert('新密码长度不能少于6位');
+        return;
+    }
+    if (password !== confirmPassword) {
+        alert('两次输入的新密码不一致');
+        return;
+    }
+
+    fetch('/api/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+            old_password: oldPassword,
+            password: password
+        })
+    }).then(function(res) { return res.json(); }).then(function(data) {
+        alert(data.message || (data.code === 0 ? '密码修改成功' : '修改失败'));
+        if (data.code === 0) {
+            document.getElementById('old_password').value = '';
+            document.getElementById('password').value = '';
+            document.getElementById('confirm_password').value = '';
+        }
+    });
+}
+
+loadProfile();
+</script>
+{% end %}

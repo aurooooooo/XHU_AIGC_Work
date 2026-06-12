@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block body %}
+<style>
+    html, body {
+        margin: 0; padding: 0;
+        width: 100vw; height: 100vh;
+        overflow: hidden;
+        background: var(--bg);
+    }
+    .layui-layout-admin {
+        position: absolute;
+        top: 0; left: 0;
+        width: 100vw; height: 100vh;
+    }
+    .layui-body {
+        position: fixed !important;
+        top: 52px !important;
+        left: 220px !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        overflow: hidden;
+        z-index: 998;
+        background: var(--bg);
+    }
+    .layui-body iframe {
+        width: 100% !important;
+        height: 100% !important;
+        border: none !important;
+    }
+    .layui-side-scroll {
+        width: 220px !important;
+        height: 100% !important;
+        overflow-x: hidden !important;
+        overflow-y: auto;
+    }
+</style>
+
+<div class="layui-layout layui-layout-admin">
+    <!-- Top Header -->
+    <div class="layui-header">
+        <div class="layui-logo layui-hide-xs">
+            <span class="brand-dot"></span>
+            AI 智能瞭望
+        </div>
+        <ul class="layui-nav layui-layout-left" lay-filter="nav-top" id="top-nav">
+            <li class="layui-nav-item layui-hide-xs layui-this" data-url="/dashboard">
+                <a href="javascript:;">控制台</a>
+            </li>
+            <li class="layui-nav-item layui-hide-xs" data-url="/spy">
+                <a href="javascript:;">智能瞭望</a>
+            </li>
+            <li class="layui-nav-item layui-hide-xs" data-url="/data_warehouse/list">
+                <a href="javascript:;">数据仓库</a>
+            </li>
+            <li class="layui-nav-item layui-hide-xs" data-url="/user_dashboard">
+                <a href="javascript:;">AI 问数</a>
+            </li>
+            <li class="layui-nav-item layui-hide-xs" data-url="/data_screen">
+                <a href="javascript:;">数智大屏</a>
+            </li>
+        </ul>
+        <ul class="layui-nav layui-layout-right">
+            <li class="layui-nav-item layui-hide layui-show-md-inline-block">
+                <a href="javascript:;">
+                    <i class="fas fa-user-circle" style="margin-right:6px;"></i>
+                    {{ username }}
+                </a>
+                <dl class="layui-nav-child">
+                    <dd><a href="javascript:;" onclick="document.getElementById('logout-form').submit();"><i class="fas fa-sign-out-alt"></i> 退出登录</a></dd>
+                </dl>
+                <form id="logout-form" action="/auth/logout" method="post" style="display:none;">
+                    {% module xsrf_form_html() %}
+                </form>
+            </li>
+        </ul>
+    </div>
+
+    <!-- Sidebar -->
+    <div class="layui-side">
+        <div class="layui-side-scroll">
+            <ul class="layui-nav layui-nav-tree" lay-filter="nav-side">
+                {% for menu in menus %}
+                {% if menu.get('children') %}
+                <li class="layui-nav-item layui-nav-itemed">
+                    <a href="javascript:;">
+                        {% if menu.get('icon') %}
+                        <i class="layui-icon {{ menu['icon'] }}"></i>
+                        {% end %}
+                        {{ menu['name'] }}
+                    </a>
+                    <dl class="layui-nav-child">
+                        {% for child in menu['children'] %}
+                        <dd>
+                            <a href="{{ child['url'] or 'javascript:;' }}" {% if child.get('url') %}target="content_iframe"{% end %}>
+                                {{ child['name'] }}
+                            </a>
+                        </dd>
+                        {% end %}
+                    </dl>
+                </li>
+                {% else %}
+                <li class="layui-nav-item">
+                    <a href="{{ menu.get('url') or 'javascript:;' }}" {% if menu.get('url') %}target="content_iframe"{% end %}>
+                        {% if menu.get('icon') %}
+                        <i class="layui-icon {{ menu['icon'] }}"></i>
+                        {% end %}
+                        {{ menu['name'] }}
+                    </a>
+                </li>
+                {% end %}
+                {% end %}
+            </ul>
+        </div>
+    </div>
+
+    <!-- Content Area -->
+    <div class="layui-body">
+        <iframe name="content_iframe" id="content_iframe" src="/dashboard"></iframe>
+    </div>
+</div>
+{% end %}
+
+{% block script %}
+<script>
+layui.use(['element', 'layer'], function(){
+    var element = layui.element;
+
+    // 销毁 LayUI 自动生成的绿色 nav-bar 下划线
+    document.querySelectorAll('.layui-nav-bar').forEach(function(bar) { bar.remove(); });
+
+    // 便捷函数：切换 iframe 并同步顶部导航激活态
+    window.navTo = function(url) {
+        document.getElementById('content_iframe').src = url;
+        // 同步顶部 tab 激活
+        var items = document.querySelectorAll('#top-nav .layui-nav-item');
+        items.forEach(function(li) {
+            li.classList.remove('layui-this');
+            if (li.getAttribute('data-url') === url) {
+                li.classList.add('layui-this');
+            }
+        });
+    };
+
+    // 给顶部导航 item 绑定点击
+    var topItems = document.querySelectorAll('#top-nav .layui-nav-item');
+    topItems.forEach(function(li) {
+        li.addEventListener('click', function() {
+            var url = li.getAttribute('data-url');
+            if (url) navTo(url);
+        });
+    });
+
+    // 侧边栏点击时，也同步取消顶部激活态（因为走到了子页面）
+    var sideLinks = document.querySelectorAll('.layui-side a[target="content_iframe"]');
+    sideLinks.forEach(function(a) {
+        a.addEventListener('click', function() {
+            var href = a.getAttribute('href');
+            if (!href || href === 'javascript:;') return;
+            var items = document.querySelectorAll('#top-nav .layui-nav-item');
+            items.forEach(function(li) {
+                li.classList.remove('layui-this');
+                if (li.getAttribute('data-url') === href) {
+                    li.classList.add('layui-this');
+                }
+            });
+        });
+    });
+});
+</script>
+{% end %}
