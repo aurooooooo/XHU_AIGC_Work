@@ -1,110 +1,121 @@
 # XHU_AIGC_Work
 
-本仓库包含两个基于 AI 技术开发的项目：AI 设计指导工具 **Impeccable** 和医院挂号预约系统。
+本仓库包含两个基于 AI 技术开发的项目：智能瞭望与问数系统 **XHUAgentOS** 和医院挂号预约系统 **Hospital**。
 
 ---
 
-## 🎨 XHUAgentOS (Impeccable)
+## � XHUAgentOS - 智能瞭望与智能问数系统
 
-AI 编码代理的设计指导工具，为 AI 编码工具提供专业的前端设计指导能力。
+基于 Tornado 框架构建的企业级 AI 智能助手平台，集成多源数据采集、智能分析和协作沟通能力。
 
 ### 核心功能模块
 
-#### 1. 设计命令系统
-提供 23 个专业设计命令，覆盖完整的设计工作流：
+#### 1. 智能瞭望采集系统
+多源新闻数据自动采集引擎，支持：
+- **数据源管理**：百度新闻、头条搜索、360资讯、搜狗微信等主流资讯平台
+- **关键词采集**：支持自定义关键词搜索和多页采集
+- **反爬机制**：智能 User-Agent 轮换、请求间隔控制、反爬验证检测
+- **实时监控**：支持 Server-Sent Events 实时推送采集进度
 
-| 命令类别 | 命令 | 功能描述 |
-|---------|------|----------|
-| **项目初始化** | `init` | 收集设计上下文，生成 PRODUCT.md 和 DESIGN.md |
-| | `document` | 从现有代码生成 DESIGN.md |
-| **设计规划** | `shape` | 编写代码前规划 UX/UI |
-| | `craft` | 完整的设计到构建流程，支持可视化迭代 |
-| **设计审查** | `critique` | UX 设计审查：层级、清晰度、情感共鸣 |
-| | `audit` | 技术质量检查：可访问性、性能、响应式 |
-| **优化完善** | `polish` | 最终优化、设计系统对齐、发布准备 |
-| | `harden` | 错误处理、国际化、边缘情况处理 |
-| | `optimize` | 性能优化 |
-| **视觉设计** | `colorize` | 策略性色彩引入 |
-| | `typeset` | 字体选择、层级、尺寸优化 |
-| | `layout` | 布局、间距、视觉节奏修复 |
-| | `animate` | 添加有目的的动画效果 |
-| | `bolder` | 增强平淡设计的视觉冲击力 |
-| | `quieter` | 降低过度设计的视觉强度 |
-| | `distill` | 剥离冗余，保留核心 |
-| | `delight` | 添加令人愉悦的交互细节 |
-| | `overdrive` | 添加技术特效 |
-| **用户体验** | `clarify` | 改善模糊的 UX 文案 |
-| | `adapt` | 适配不同设备 |
-| | `onboard` | 首次运行流程、空状态、激活路径 |
-| **设计系统** | `extract` | 提取可复用组件和设计令牌 |
-| **实时迭代** | `live` | 浏览器可视化变体模式，实时迭代 UI 元素 |
+#### 2. 深度采集模块
+- 自动解析搜索跳转链接，提取真实目标 URL
+- 支持 Requests 快速爬取和 Playwright 浏览器渲染两种策略
+- 智能正文提取：自动识别文章内容区域（article 标签、常见内容容器类）
+- 图片下载与本地化存储
+- 自动降级机制：常规爬虫失败时自动切换到浏览器渲染
 
-#### 2. 反模式检测引擎
-内置 41 条确定性检测器规则，自动识别 AI 生成 UI 的常见问题：
+#### 3. 数据仓库
+- 结构化存储采集数据（标题、URL、摘要、正文、图片）
+- 支持批量数据入库和查询
+- 数据去重与更新
 
-- **AI 痕迹检测**：侧边框装饰、渐变文字、紫色/青色配色、嵌套卡片、弹性缓动等
-- **设计质量检测**：对比度不足、行距过宽/过窄、字体层级扁平、触摸目标过小等
-- **布局问题检测**：单调间距、卡片滥用、内容溢出等
+#### 4. 智能舆情分析
+基于规则的真实新闻舆情风险分析系统：
+- **风险等级识别**：严重(critical)、高(high)、中(medium)、低(low)
+- **主题分类**：网络安全、AI技术、芯片半导体、新能源、数字经济等 10+ 主题
+- **关键词提取**：自动识别敏感词和风险词
+- **趋势分析**：风险分布、时间趋势、来源分布统计
 
-#### 3. 实时代码迭代
-支持浏览器端实时预览和编辑：
-- 可视化变体模式
-- 手动编辑缓冲区管理
-- 会话状态持久化
-- Svelte 组件支持
+#### 5. AI 技能管理
+- **技能配置**：支持 function_call（API调用）和 skill.md（提示词模板）两种类型
+- **AI 智能生成**：根据描述自动生成技能配置
+- **参数管理**：API URL、请求方法、请求头、响应路径配置
 
-#### 4. 跨平台支持
-兼容主流 AI 编码工具：
-- Cursor、Claude Code、Gemini CLI、Codex CLI
-- GitHub Copilot、Trae、Rovo Dev、Qoder
+#### 6. 模型引擎
+- 多 AI 模型管理（支持自定义 API Key 和 Base URL）
+- 模型测试和调用
+- Token 消耗统计
+
+#### 7. 数据大屏
+- 可视化仪表盘展示
+- 实时图表和数据统计
+- 支持文件上传分析
+
+#### 8. 协作沟通
+- 实时聊天功能
+- 会话管理
+- 消息存储与查询
+
+#### 9. 系统管理
+- 用户管理（注册、登录、权限控制）
+- 角色管理（超级管理员、普通用户）
+- 菜单管理（动态菜单配置）
+- 权限管理（细粒度菜单权限控制）
 
 ### 技术架构
 
 ```
-├── skill/                    # 核心技能模块
-│   ├── SKILL.src.md          # 技能定义入口
-│   ├── reference/            # 23个命令参考文档
-│   ├── scripts/              # 辅助脚本
-│   │   └── live/             # 实时迭代脚本
-│   └── agents/               # 子代理配置
-├── cli/                      # 命令行工具
-│   ├── engine/               # 检测引擎
-│   │   ├── registry/         # 反模式规则注册
-│   │   ├── rules/            # 检测规则实现
-│   │   └── browsers/         # 浏览器适配
-│   └── bin/                  # CLI 入口
-└── extension/                # 浏览器扩展
+├── app/
+│   ├── controllers/          # 控制器层
+│   │   ├── spy.py            # 瞭望采集
+│   │   ├── deep_collect.py   # 深度采集
+│   │   ├── sentiment.py      # 舆情分析
+│   │   ├── skill.py          # 技能管理
+│   │   ├── model_engine.py   # 模型引擎
+│   │   └── ...
+│   ├── models/               # 数据模型层
+│   ├── services/             # 业务服务层
+│   ├── templates/            # 前端模板
+│   └── static/               # 静态资源
+├── app.py                    # 应用入口
+└── uploads/                  # 文件上传目录
 ```
 
-### 安装方式
+### 技术栈
+
+| 分类 | 技术 | 版本 |
+|------|------|------|
+| Web框架 | Tornado | 6.x |
+| 数据库 | SQLite | - |
+| HTML解析 | BeautifulSoup | 4.x |
+| HTTP请求 | Requests | 2.x |
+| 浏览器渲染 | Playwright | - |
+| 前端框架 | LayUI | - |
+
+### 快速开始
 
 ```bash
-# CLI 安装（推荐）
-npx impeccable skills install
+# 安装依赖
+pip install tornado requests beautifulsoup4
 
-# Git 子模块方式
-git submodule add https://github.com/pbakaus/impeccable .impeccable
-npx impeccable skills link --source=.impeccable --providers=claude,cursor
+# 启动服务
+python app.py
 ```
 
-### 使用示例
+**访问地址**：http://localhost:10086
 
-```bash
-# 初始化项目
-/impeccable init
+**默认账号**：admin / admin888
 
-# 设计审查
-/impeccable critique landing
+### 核心 API 接口
 
-# 运行审计
-/impeccable audit blog
-
-# 最终优化
-/impeccable polish checkout
-
-# 实时迭代
-/impeccable live
-```
+| 模块 | 接口 | 方法 | 说明 |
+|------|------|------|------|
+| 瞭望采集 | `/api/spy/run` | GET | 执行采集任务（SSE） |
+| 深度采集 | `/api/deep_collect/run` | GET | 执行深度采集 |
+| 舆情分析 | `/api/sentiment` | POST | 执行舆情分析 |
+| 技能管理 | `/api/skill` | GET/POST | 技能 CRUD |
+| 模型引擎 | `/api/model_engine` | GET/POST | 模型管理 |
+| 用户管理 | `/api/user` | GET/POST | 用户 CRUD |
 
 ---
 
@@ -172,19 +183,6 @@ npx impeccable skills link --source=.impeccable --providers=claude,cursor
 | doctors | id, name, department_id, title, specialty |
 | appointments | id, patient_id, doctor_id, schedule_id, appt_date, status |
 
-### API 接口
-
-| 模块 | 接口 | 方法 |
-|------|------|------|
-| 认证 | `/login` | POST |
-| | `/register` | POST |
-| 患者 | `/api/patients` | GET/POST |
-| | `/api/patients/{id}` | GET/PUT/DELETE |
-| 医生 | `/api/doctors` | GET/POST |
-| | `/api/doctors/{id}` | GET/PUT/DELETE |
-| 预约 | `/api/appointments` | GET/POST |
-| | `/api/appointments/{id}` | GET/PUT/DELETE |
-
 ### 快速开始
 
 ```bash
@@ -200,7 +198,7 @@ python app.py
 
 ## 📄 许可证
 
-- **XHUAgentOS (Impeccable)**：Apache 2.0 License
+- **XHUAgentOS**：MIT License
 - **Hospital**：MIT License
 
 ---
